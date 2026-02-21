@@ -1,0 +1,161 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model user {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean
+  image         String?
+  createdAt     DateTime
+  updatedAt     DateTime
+
+  sessions Session[]
+  accounts Account[]
+  brands   Brand[]
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime
+  updatedAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+
+  user user @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime
+  updatedAt             DateTime
+
+  user user @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Verification {
+  id         String    @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime?
+  updatedAt  DateTime?
+}
+
+model Brand {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  tone        String   @default("Professional")
+  logoUrl     String?
+  userId      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user                user                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products            Product[]
+  batches             Batch[]
+  instagramConnection InstagramConnection?
+  facebookConnection  FacebookConnection?
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  brandId     String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  brand  Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  images ProductImage[]
+  posts  Post[]
+}
+
+model ProductImage {
+  id        String   @id @default(cuid())
+  url       String
+  filename  String
+  productId String
+  createdAt DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model Batch {
+  id        String   @id @default(cuid())
+  weekStart DateTime
+  status    String   @default("generating")
+  brandId   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  brand Brand  @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  posts Post[]
+}
+
+model Post {
+  id        String   @id @default(cuid())
+  dayOfWeek Int
+  caption   String
+  imageUrl  String?
+  category  String
+  status    String   @default("draft")
+  hook      String?
+  batchId   String
+  productId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  batch   Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+}
+
+model InstagramConnection {
+  id               String   @id @default(cuid())
+  accessToken      String
+  igUserId         String
+  username         String?
+  fbPageId         String?
+  fbPageToken      String?
+  fbUserId         String?
+  brandId          String   @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+}
+
+model FacebookConnection {
+  id               String   @id @default(cuid())
+  userAccessToken  String
+  fbUserId         String
+  fbUserName       String?
+  pageId           String?
+  pageName         String?
+  pageAccessToken  String?
+  brandId          String   @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+}

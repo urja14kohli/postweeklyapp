@@ -1,0 +1,84 @@
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { toast } from "sonner";
+
+interface SocialStatus {
+  instagram: {
+    connected: boolean;
+    username: string | null;
+  };
+  facebook: {
+    connected: boolean;
+    pageName: string | null;
+    userName: string | null;
+  };
+}
+
+export function useSocialStatus(brandId: string | undefined) {
+  return useQuery({
+    queryKey: ["social", "status", brandId],
+    queryFn: () => api.get<SocialStatus>(`/api/instagram/status/${brandId}`),
+    enabled: !!brandId,
+  });
+}
+
+export function useConnectInstagram(brandId: string | undefined) {
+  return useMutation({
+    mutationFn: async () => {
+      const { url } = await api.get<{ url: string }>(`/api/instagram/auth-url/${brandId}`);
+      window.location.href = url;
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+interface IgMediaInsight {
+  id: string;
+  caption?: string;
+  media_type: string;
+  media_url?: string;
+  thumbnail_url?: string;
+  timestamp: string;
+  like_count: number;
+  comments_count: number;
+  permalink: string;
+  insights: Record<string, number>;
+}
+
+interface IgAccount {
+  username: string;
+  name?: string;
+  profilePic?: string;
+  followers: number;
+  following: number;
+  posts: number;
+}
+
+export interface IgInsightsData {
+  connected: boolean;
+  account: IgAccount | null;
+  recentMedia: IgMediaInsight[];
+  accountInsights: Record<string, number> | null;
+  error?: string;
+}
+
+export function useInstagramInsights(brandId: string | undefined) {
+  return useQuery({
+    queryKey: ["instagram", "insights", brandId],
+    queryFn: () => api.get<IgInsightsData>(`/api/instagram/insights/${brandId}`),
+    enabled: !!brandId,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useDisconnectSocial(brandId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.delete(`/api/instagram/disconnect/${brandId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["social"] });
+      toast.success("Accounts disconnected");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
