@@ -11,6 +11,12 @@ async function getUser(c: any) {
   return session.user;
 }
 
+function getAccessToken(igConn: { accessToken: string; fbPageToken: string | null }) {
+  return igConn.accessToken;
+}
+
+// ── Auth URL (Instagram Login — direct IG OAuth) ──────────────────────
+
 instagram.get("/auth-url/:brandId", async (c) => {
   const user = await getUser(c);
   if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
@@ -23,149 +29,129 @@ instagram.get("/auth-url/:brandId", async (c) => {
   const state = Buffer.from(JSON.stringify({ brandId, userId: user.id })).toString("base64");
 
   const scopes = [
-    "instagram_basic",
-    "instagram_content_publish",
-    "instagram_manage_comments",
-    "instagram_manage_insights",
-    "pages_show_list",
-    "pages_read_engagement",
+    "instagram_business_basic",
+    "instagram_business_manage_messages",
+    "instagram_business_manage_comments",
+    "instagram_business_content_publish",
   ].join(",");
 
   const url =
-    `https://www.facebook.com/v21.0/dialog/oauth` +
-    `?client_id=${env.INSTAGRAM_APP_ID}` +
+    `https://www.instagram.com/oauth/authorize` +
+    `?enable_fb_login=0` +
+    `&force_authentication=1` +
+    `&client_id=${env.INSTAGRAM_APP_ID}` +
     `&redirect_uri=${encodeURIComponent(env.INSTAGRAM_REDIRECT_URI)}` +
-    `&scope=${scopes}` +
     `&response_type=code` +
+    `&scope=${encodeURIComponent(scopes)}` +
     `&state=${state}`;
 
   return c.json({ data: { url } });
 });
 
+// ── OAuth Callback (Instagram Login flow) ─────────────────────────────
+
 instagram.get("/callback", async (c) => {
   const code = c.req.query("code");
   const stateParam = c.req.query("state");
+  console.log("[IG Callback] Hit with code:", !!code, "state:", !!stateParam);
 
   if (!code || !stateParam) {
-    return c.redirect("http://localhost:8000/dashboard?instagram=error&reason=missing_params");
+    const errorReason = c.req.query("error_reason") || "missing_params";
+    return c.redirect(`http://localhost:8000/dashboard?instagram=error&reason=${errorReason}`);
   }
 
   try {
     const state = JSON.parse(Buffer.from(stateParam, "base64").toString());
+    console.log("[IG Callback] State:", JSON.stringify(state));
 
-    const tokenRes = await fetch(
-      `https://graph.facebook.com/v21.0/oauth/access_token` +
-        `?client_id=${env.INSTAGRAM_APP_ID}` +
-        `&client_secret=${env.INSTAGRAM_APP_SECRET}` +
-        `&redirect_uri=${encodeURIComponent(env.INSTAGRAM_REDIRECT_URI!)}` +
-        `&code=${code}`
-    );
+    const cleanCode = code.replace(/#_$/, "");
+
+    // Step 1: Exchange code for short-lived token (POST with form data)
+    const tokenRes = await fetch("https://api.instagram.com/oauth/access_token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: env.INSTAGRAM_APP_ID!,
+        client_secret: env.INSTAGRAM_APP_SECRET!,
+        grant_type: "authorization_code",
+        redirect_uri: env.INSTAGRAM_REDIRECT_URI!,
+        code: cleanCode,
+      }),
+    });
     const tokenData = (await tokenRes.json()) as any;
+    console.log("[IG Callback] Token exchange:", tokenData.access_token ? "GOT TOKEN" : JSON.stringify(tokenData));
 
-    if (!tokenData.access_token) {
-      console.error("Token exchange failed:", tokenData);
+    const shortToken = tokenData.access_token || tokenData.data?.[0]?.access_token;
+    const igUserId = tokenData.user_id || tokenData.data?.[0]?.user_id;
+
+    if (!shortToken) {
+      console.error("[IG Callback] Token exchange failed:", tokenData);
       return c.redirect("http://localhost:8000/dashboard?instagram=error&reason=token_failed");
     }
 
-    const longLivedRes = await fetch(
-      `https://graph.facebook.com/v21.0/oauth/access_token` +
-        `?grant_type=fb_exchange_token` +
-        `&client_id=${env.INSTAGRAM_APP_ID}` +
+    // Step 2: Exchange for long-lived token (60 days)
+    const longRes = await fetch(
+      `https://graph.instagram.com/access_token` +
+        `?grant_type=ig_exchange_token` +
         `&client_secret=${env.INSTAGRAM_APP_SECRET}` +
-        `&fb_exchange_token=${tokenData.access_token}`
+        `&access_token=${shortToken}`
     );
-    const longLivedData = (await longLivedRes.json()) as any;
-    const userToken = longLivedData.access_token || tokenData.access_token;
+    const longData = (await longRes.json()) as any;
+    const accessToken = longData.access_token || shortToken;
+    console.log("[IG Callback] Long-lived token:", accessToken ? "OK" : "FAILED");
 
+    // Step 3: Get user profile
     const meRes = await fetch(
-      `https://graph.facebook.com/v21.0/me?fields=id,name&access_token=${userToken}`
+      `https://graph.instagram.com/me?fields=user_id,username,name,account_type,profile_picture_url,followers_count,follows_count,media_count&access_token=${accessToken}`
     );
-    const meData = (await meRes.json()) as any;
+    const me = (await meRes.json()) as any;
+    console.log("[IG Callback] Profile:", JSON.stringify({ id: me.user_id || me.id, username: me.username, type: me.account_type }));
 
-    const pagesRes = await fetch(
-      `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,profile_picture_url}&access_token=${userToken}`
-    );
-    const pagesData = (await pagesRes.json()) as any;
-    const pages = pagesData.data || [];
+    const finalUserId = String(me.user_id || me.id || igUserId);
+    const username = me.username || null;
 
-    let igUserId: string | null = null;
-    let igUsername: string | null = null;
-    let fbPageId: string | null = null;
-    let fbPageToken: string | null = null;
-
-    for (const page of pages) {
-      if (page.instagram_business_account) {
-        igUserId = page.instagram_business_account.id;
-        igUsername = page.instagram_business_account.username || null;
-        fbPageId = page.id;
-        fbPageToken = page.access_token;
-        break;
-      }
+    if (!finalUserId) {
+      console.error("[IG Callback] Could not determine user ID");
+      return c.redirect("http://localhost:8000/dashboard?instagram=error&reason=no_user_id");
     }
 
-    if (igUserId) {
-      await prisma.instagramConnection.upsert({
-        where: { brandId: state.brandId },
-        update: {
-          accessToken: userToken,
-          igUserId,
-          username: igUsername,
-          fbPageId,
-          fbPageToken,
-          fbUserId: meData.id,
-        },
-        create: {
-          accessToken: userToken,
-          igUserId,
-          username: igUsername,
-          fbPageId,
-          fbPageToken,
-          fbUserId: meData.id,
-          brandId: state.brandId,
-        },
-      });
-    }
-
-    if (pages.length > 0) {
-      const firstPage = pages[0];
-      await prisma.facebookConnection.upsert({
-        where: { brandId: state.brandId },
-        update: {
-          userAccessToken: userToken,
-          fbUserId: meData.id,
-          fbUserName: meData.name,
-          pageId: firstPage.id,
-          pageName: firstPage.name,
-          pageAccessToken: firstPage.access_token,
-        },
-        create: {
-          userAccessToken: userToken,
-          fbUserId: meData.id,
-          fbUserName: meData.name,
-          pageId: firstPage.id,
-          pageName: firstPage.name,
-          pageAccessToken: firstPage.access_token,
-          brandId: state.brandId,
-        },
-      });
-    }
+    // Step 4: Save Instagram connection
+    await prisma.instagramConnection.upsert({
+      where: { brandId: state.brandId },
+      update: {
+        accessToken,
+        igUserId: finalUserId,
+        username,
+        fbPageId: null,
+        fbPageToken: accessToken,
+        fbUserId: null,
+      },
+      create: {
+        accessToken,
+        igUserId: finalUserId,
+        username,
+        fbPageId: null,
+        fbPageToken: accessToken,
+        fbUserId: null,
+        brandId: state.brandId,
+      },
+    });
+    console.log("[IG Callback] InstagramConnection saved for @" + username);
 
     return c.redirect("http://localhost:8000/dashboard?instagram=connected");
   } catch (error) {
-    console.error("Instagram callback error:", error);
+    console.error("[IG Callback] Exception:", error);
     return c.redirect("http://localhost:8000/dashboard?instagram=error&reason=exception");
   }
 });
+
+// ── Connection Status ─────────────────────────────────────────────────
 
 instagram.get("/status/:brandId", async (c) => {
   const user = await getUser(c);
   if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
 
   const igConn = await prisma.instagramConnection.findFirst({
-    where: { brandId: c.req.param("brandId"), brand: { userId: user.id } },
-  });
-
-  const fbConn = await prisma.facebookConnection.findFirst({
     where: { brandId: c.req.param("brandId"), brand: { userId: user.id } },
   });
 
@@ -176,13 +162,15 @@ instagram.get("/status/:brandId", async (c) => {
         username: igConn?.username || null,
       },
       facebook: {
-        connected: !!fbConn,
-        pageName: fbConn?.pageName || null,
-        userName: fbConn?.fbUserName || null,
+        connected: false,
+        pageName: null,
+        userName: null,
       },
     },
   });
 });
+
+// ── Disconnect ────────────────────────────────────────────────────────
 
 instagram.delete("/disconnect/:brandId", async (c) => {
   const user = await getUser(c);
@@ -200,6 +188,8 @@ instagram.delete("/disconnect/:brandId", async (c) => {
   return c.json({ data: { success: true } });
 });
 
+// ── Publish to Instagram ──────────────────────────────────────────────
+
 instagram.post("/publish/:postId", async (c) => {
   const user = await getUser(c);
   if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
@@ -215,20 +205,22 @@ instagram.post("/publish/:postId", async (c) => {
   if (!post) return c.json({ error: { message: "Post not found", code: "NOT_FOUND" } }, 404);
 
   const igConn = post.batch.brand.instagramConnection;
-  if (!igConn || !igConn.fbPageToken) {
+  if (!igConn) {
     return c.json({ error: { message: "Instagram not connected", code: "NOT_CONNECTED" } }, 400);
   }
 
+  const token = getAccessToken(igConn);
+
   try {
     const containerRes = await fetch(
-      `https://graph.facebook.com/v21.0/${igConn.igUserId}/media`,
+      `https://graph.instagram.com/v21.0/${igConn.igUserId}/media`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           image_url: post.imageUrl,
           caption: post.caption,
-          access_token: igConn.fbPageToken,
+          access_token: token,
         }),
       }
     );
@@ -240,13 +232,13 @@ instagram.post("/publish/:postId", async (c) => {
     }
 
     const publishRes = await fetch(
-      `https://graph.facebook.com/v21.0/${igConn.igUserId}/media_publish`,
+      `https://graph.instagram.com/v21.0/${igConn.igUserId}/media_publish`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           creation_id: containerData.id,
-          access_token: igConn.fbPageToken,
+          access_token: token,
         }),
       }
     );
@@ -269,6 +261,8 @@ instagram.post("/publish/:postId", async (c) => {
   }
 });
 
+// ── Instagram Insights ────────────────────────────────────────────────
+
 instagram.get("/insights/:brandId", async (c) => {
   const user = await getUser(c);
   if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
@@ -277,7 +271,7 @@ instagram.get("/insights/:brandId", async (c) => {
     where: { brandId: c.req.param("brandId"), brand: { userId: user.id } },
   });
 
-  if (!igConn || !igConn.fbPageToken) {
+  if (!igConn) {
     return c.json({
       data: {
         connected: false,
@@ -288,14 +282,16 @@ instagram.get("/insights/:brandId", async (c) => {
     });
   }
 
+  const token = getAccessToken(igConn);
+
   try {
     const profileRes = await fetch(
-      `https://graph.facebook.com/v21.0/${igConn.igUserId}?fields=username,name,profile_picture_url,followers_count,follows_count,media_count&access_token=${igConn.fbPageToken}`
+      `https://graph.instagram.com/me?fields=user_id,username,name,profile_picture_url,followers_count,follows_count,media_count&access_token=${token}`
     );
     const profile = (await profileRes.json()) as any;
 
     const mediaRes = await fetch(
-      `https://graph.facebook.com/v21.0/${igConn.igUserId}/media?fields=id,caption,media_type,media_url,thumbnail_url,timestamp,like_count,comments_count,permalink&limit=12&access_token=${igConn.fbPageToken}`
+      `https://graph.instagram.com/me/media?fields=id,caption,media_type,media_url,thumbnail_url,timestamp,like_count,comments_count,permalink&limit=12&access_token=${token}`
     );
     const mediaData = (await mediaRes.json()) as any;
     const media = mediaData.data || [];
@@ -304,7 +300,7 @@ instagram.get("/insights/:brandId", async (c) => {
       media.slice(0, 6).map(async (m: any) => {
         try {
           const insightsRes = await fetch(
-            `https://graph.facebook.com/v21.0/${m.id}/insights?metric=impressions,reach,saved,shares&access_token=${igConn.fbPageToken}`
+            `https://graph.instagram.com/${m.id}/insights?metric=impressions,reach,saved,shares&access_token=${token}`
           );
           const insightsData = (await insightsRes.json()) as any;
           const metrics: Record<string, number> = {};
@@ -321,7 +317,7 @@ instagram.get("/insights/:brandId", async (c) => {
     let accountInsights: Record<string, number> | null = null;
     try {
       const acctRes = await fetch(
-        `https://graph.facebook.com/v21.0/${igConn.igUserId}/insights?metric=impressions,reach,profile_views&period=day&since=${Math.floor(Date.now() / 1000) - 7 * 86400}&until=${Math.floor(Date.now() / 1000)}&access_token=${igConn.fbPageToken}`
+        `https://graph.instagram.com/${igConn.igUserId}/insights?metric=impressions,reach,profile_views&period=day&since=${Math.floor(Date.now() / 1000) - 7 * 86400}&until=${Math.floor(Date.now() / 1000)}&access_token=${token}`
       );
       const acctData = (await acctRes.json()) as any;
       if (acctData.data) {

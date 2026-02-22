@@ -11,11 +11,18 @@ export default defineConfig({
   },
   server: {
     port: 8000,
+    allowedHosts: true,
     proxy: {
       "/api": {
-        target: "http://localhost:3000",
+        target: "https://localhost:3000",
         changeOrigin: true,
         timeout: 120000,
+        secure: false,
+      },
+      "/uploads": {
+        target: "https://localhost:3000",
+        changeOrigin: true,
+        secure: false,
       },
     },
   },

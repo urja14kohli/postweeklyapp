@@ -37,10 +37,14 @@ app.route("/api/instagram", instagram);
 
 app.get("/api/health", (c) => c.json({ data: { status: "ok" } }));
 
-console.log(`PostWeekly API running on port ${env.PORT}`);
+console.log(`PostWeekly API running on port ${env.PORT} (HTTPS)`);
 
 export default {
   port: Number(env.PORT),
   fetch: app.fetch,
   idleTimeout: 120,
+  tls: {
+    key: Bun.file(import.meta.dir + "/../key.pem"),
+    cert: Bun.file(import.meta.dir + "/../cert.pem"),
+  },
 };

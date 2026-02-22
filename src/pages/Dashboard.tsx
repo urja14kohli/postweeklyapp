@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   LayoutGrid,
   Plus,
@@ -27,17 +27,49 @@ import {
 } from "@/components/ui/dialog";
 import { useActiveBrand, useDashboardStats } from "@/hooks/use-brand-data";
 import { useSocialStatus, useConnectInstagram, useInstagramInsights } from "@/hooks/useInstagramConnection";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import PostStreak from "@/components/analytics/PostStreak";
 import InstagramInsights from "@/components/analytics/InstagramInsights";
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { brand } = useActiveBrand();
   const stats = useDashboardStats(brand?.id);
   const { data: socialStatus } = useSocialStatus(brand?.id);
   const { data: igInsights } = useInstagramInsights(brand?.id);
   const connectIg = useConnectInstagram(brand?.id);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const handledCallback = useRef(false);
+
+  useEffect(() => {
+    if (handledCallback.current) return;
+    const igParam = searchParams.get("instagram");
+    if (!igParam) return;
+    handledCallback.current = true;
+    setSearchParams({}, { replace: true });
+
+    if (igParam === "connected") {
+      (async () => {
+        await queryClient.refetchQueries({ queryKey: ["social"] });
+        await queryClient.refetchQueries({ queryKey: ["instagram"] });
+        toast.success("Instagram & Facebook connected successfully!");
+        setSettingsOpen(true);
+      })();
+    } else if (igParam === "error") {
+      const reason = searchParams.get("reason") || "unknown";
+      const messages: Record<string, string> = {
+        no_pages: "No Facebook Page found. Create a Facebook Page and link your Instagram Business account to it.",
+        no_ig_business: "No Instagram Business account found on your Facebook Page. Switch to a Professional account in Instagram settings.",
+        token_failed: "Facebook authorization failed. Please try again.",
+        missing_params: "Missing authorization data. Please try again.",
+        exception: "Something went wrong. Please try again.",
+      };
+      toast.error(messages[reason] || `Connection failed: ${reason.replace(/_/g, " ")}`, { duration: 8000 });
+    }
+  }, [searchParams, setSearchParams, queryClient]);
 
   if (!brand) return null;
 
@@ -173,9 +205,18 @@ export default function Dashboard() {
                 Connected Accounts
               </p>
               <div className="space-y-2">
-                <div className="flex items-center justify-between rounded-xl border border-border bg-secondary/50 p-4">
+                <div className={`flex items-center justify-between rounded-xl border p-4 transition-colors ${
+                  socialStatus?.instagram.connected
+                    ? "border-green-500/30 bg-green-500/5"
+                    : "border-border bg-secondary/50"
+                }`}>
                   <div className="flex items-center gap-3">
-                    <Instagram className="h-5 w-5" />
+                    <div className="relative">
+                      <Instagram className="h-5 w-5" />
+                      {socialStatus?.instagram.connected && (
+                        <CheckCircle className="absolute -bottom-1 -right-1 h-3 w-3 text-green-400 fill-green-400" />
+                      )}
+                    </div>
                     <div>
                       <p className="font-medium">Instagram</p>
                       <p className="text-sm text-muted-foreground">
@@ -186,7 +227,10 @@ export default function Dashboard() {
                     </div>
                   </div>
                   {socialStatus?.instagram.connected ? (
-                    <span className="text-xs text-green-400">Connected</span>
+                    <span className="flex items-center gap-1.5 rounded-full bg-green-500/10 px-3 py-1 text-xs font-medium text-green-400">
+                      <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
+                      Connected
+                    </span>
                   ) : (
                     <Button
                       size="sm"
@@ -198,11 +242,20 @@ export default function Dashboard() {
                   )}
                 </div>
 
-                <div className="flex items-center justify-between rounded-xl border border-border bg-secondary/50 p-4">
+                <div className={`flex items-center justify-between rounded-xl border p-4 transition-colors ${
+                  socialStatus?.facebook.connected
+                    ? "border-green-500/30 bg-green-500/5"
+                    : "border-border bg-secondary/50"
+                }`}>
                   <div className="flex items-center gap-3">
-                    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-                    </svg>
+                    <div className="relative">
+                      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                      </svg>
+                      {socialStatus?.facebook.connected && (
+                        <CheckCircle className="absolute -bottom-1 -right-1 h-3 w-3 text-green-400 fill-green-400" />
+                      )}
+                    </div>
                     <div>
                       <p className="font-medium">Facebook</p>
                       <p className="text-sm text-muted-foreground">
@@ -213,7 +266,10 @@ export default function Dashboard() {
                     </div>
                   </div>
                   {socialStatus?.facebook.connected ? (
-                    <span className="text-xs text-green-400">Connected</span>
+                    <span className="flex items-center gap-1.5 rounded-full bg-green-500/10 px-3 py-1 text-xs font-medium text-green-400">
+                      <span className="h-1.5 w-1.5 rounded-full bg-green-400" />
+                      Connected
+                    </span>
                   ) : (
                     <Button
                       size="sm"

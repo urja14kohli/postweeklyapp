@@ -7,7 +7,7 @@ import { env } from "./env.js";
 export const auth = betterAuth({
   database: prismaAdapter(prisma, { provider: "sqlite" }),
   secret: env.BETTER_AUTH_SECRET,
-  baseURL: "http://localhost:3000",
+  baseURL: "https://localhost:3000",
   emailAndPassword: { enabled: false },
   plugins: [
     emailOTP({
@@ -40,5 +40,5 @@ export const auth = betterAuth({
       },
     }),
   ],
-  trustedOrigins: ["http://localhost:8000", "http://localhost:3000"],
+  trustedOrigins: ["http://localhost:8000", "https://localhost:3000"],
 });
