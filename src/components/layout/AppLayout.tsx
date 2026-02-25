@@ -1,9 +1,11 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Package, FileText, Sun, Moon } from "lucide-react";
+import { LayoutDashboard, Package, FileText, Sun, Moon, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useActiveBrand } from "@/hooks/use-brand-data";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import BrandOnboarding from "@/components/brand/BrandOnboarding";
 
+// Settings is NOT in the main nav — it's a separate icon button in the header right
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/products", label: "Products", icon: Package },
@@ -37,9 +39,18 @@ export default function AppLayout() {
   const { brand, isLoading } = useActiveBrand();
   const theme = useTheme();
 
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const onboardingChecked = useRef(false);
+
   useEffect(() => {
     if (!isLoading && !brand) {
       navigate("/", { replace: true });
+    }
+    if (!isLoading && brand && !onboardingChecked.current) {
+      onboardingChecked.current = true;
+      if (!brand.onboardingCompletedAt) {
+        setShowOnboarding(true);
+      }
     }
   }, [brand, isLoading, navigate]);
 
@@ -53,20 +64,25 @@ export default function AppLayout() {
 
   return (
     <div className="min-h-screen">
+      {showOnboarding && (
+        <BrandOnboarding
+          brand={brand}
+          onComplete={() => setShowOnboarding(false)}
+        />
+      )}
+
       <header className="sticky top-0 z-40 border-b border-border header-bg backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
+          {/* Brand identity */}
           <div className="flex items-center gap-3">
-            <img
-              src="/postweekly app logo zoomed.png"
-              alt="PostWeekly"
-              className="h-9 w-9"
-            />
+            <img src="/postweekly app logo zoomed.png" alt="PostWeekly" className="h-9 w-9" />
             <div>
               <p className="text-sm font-bold leading-tight">PostWeekly</p>
               <p className="text-xs text-muted-foreground">{brand.name}</p>
             </div>
           </div>
 
+          {/* Main nav */}
           <nav className="flex items-center gap-1 rounded-lg border border-border bg-card p-1">
             {navItems.map((item) => (
               <NavLink
@@ -87,12 +103,30 @@ export default function AppLayout() {
             ))}
           </nav>
 
-          <button
-            onClick={theme.toggle}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:text-foreground hover:bg-secondary"
-          >
-            {theme.dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
+          {/* Right: settings icon + theme toggle */}
+          <div className="flex items-center gap-1">
+            <NavLink
+              to="/settings"
+              title="Brand settings"
+              className={({ isActive }) =>
+                cn(
+                  "flex h-9 w-9 items-center justify-center rounded-lg border border-border transition-colors",
+                  isActive
+                    ? "bg-secondary text-foreground border-foreground/20"
+                    : "text-muted-foreground hover:text-foreground hover:bg-secondary"
+                )
+              }
+            >
+              <Settings className="h-4 w-4" />
+            </NavLink>
+
+            <button
+              onClick={theme.toggle}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:text-foreground hover:bg-secondary"
+            >
+              {theme.dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+          </div>
         </div>
       </header>
 

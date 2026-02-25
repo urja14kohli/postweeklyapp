@@ -17,6 +17,26 @@ async function getUser(c: any) {
   return session.user;
 }
 
+const REWRITE_SYSTEM_PROMPT =
+  `You are an expert Instagram caption strategist. ` +
+  `You rewrite captions to be shorter, punchier, and more structured. ` +
+  `You never use markdown. You never use em dashes (—). ` +
+  `Structure: hook line, 2-4 short body lines, CTA, hashtags. ` +
+  `No invented geography. No fluff.`;
+
+function countWords(text: string): string {
+  return `${text.split(/\s+/).filter(Boolean).length}`;
+}
+
+const CTA_POOL = [
+  "Shop now",
+  "Tap the link in bio",
+  "DM us to know more",
+  "Save this for later",
+  "Comment your thoughts",
+  "Explore the full collection",
+];
+
 posts.patch("/:postId", async (c) => {
   const user = await getUser(c);
   if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
@@ -60,38 +80,70 @@ posts.post("/:postId/rewrite", async (c) => {
   });
   if (!post) return c.json({ error: { message: "Post not found", code: "NOT_FOUND" } }, 404);
 
+  const brand = post.batch.brand;
   const [hook] = getRandomHooks(1);
+  const cta = brand.ctaPreference?.trim() || CTA_POOL[Math.floor(Math.random() * CTA_POOL.length)];
+  const wordLimit = brand.captionLengthMode === "Short" ? 80 : 120;
+  const avoidList = brand.avoidWords?.trim()
+    ? `Avoid these words: ${brand.avoidWords}.`
+    : "Avoid generic words like sophisticated, premium, unforgettable.";
 
-  const prompt = `Rewrite this Instagram caption for "${post.product?.name || "product"}" (${post.product?.description || ""}).
-Current caption: "${post.caption}"
+  const prompt = `Rewrite this Instagram caption completely for "${post.product?.name || "product"}" (${post.product?.description || ""}).
+
+Current caption (for reference only — write something fresh):
+"${post.caption}"
+
 Category: ${post.category.replace("_", " ")}
-Brand tone: ${post.batch.brand.tone}
-New hook to adapt: "${hook}"
+Brand vibe: ${brand.brandVibe || brand.tone}
+Target customer: ${brand.targetAudience || "modern consumers"}
+Location: ${brand.brandLocation || "not specified"}
+Language: ${brand.languageStyle || "English"}
+New hook to adapt (use as inspiration, not literal copy): "${hook}"
 
-Write a completely different caption, keeping the same product focus but with a fresh angle.
-Under 200 words, include 3-5 hashtags. No markdown formatting.`;
+STRUCTURE — follow exactly:
+1. Hook line — under 125 characters, scroll-stopping
+2. 2 to 4 short body lines
+3. CTA line — use exactly: "${cta}"
+4. 3 to 5 hashtags
+
+RULES:
+- Under ${wordLimit} words total
+- No em dash (—)
+- No markdown
+- No invented cities or travel references unless brand is from there
+- ${avoidList}
+- Write in ${brand.languageStyle || "English"}, natural for ${brand.brandLocation || "the brand's region"}
+- Write a completely different angle from the original
+
+Write only the caption.`;
 
   try {
     let newCaption: string;
 
-    if (isGrokAvailable()) {
-      try {
-        newCaption = await grokChat([
-          {
-            role: "system",
-            content: "You are an expert Instagram content writer. Rewrite captions with a fresh angle. Never use markdown. Always include hashtags.",
-          },
-          { role: "user", content: prompt },
-        ]);
-      } catch {
-        const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-        const result = await model.generateContent(prompt);
-        newCaption = result.response.text().trim();
+    async function callModel(p: string): Promise<string> {
+      if (isGrokAvailable()) {
+        try {
+          return await grokChat([
+            { role: "system", content: REWRITE_SYSTEM_PROMPT },
+            { role: "user", content: p },
+          ]);
+        } catch {
+          // fall through to Gemini
+        }
       }
-    } else {
       const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-      const result = await model.generateContent(prompt);
-      newCaption = result.response.text().trim();
+      const result = await model.generateContent(`${REWRITE_SYSTEM_PROMPT}\n\n${p}`);
+      return result.response.text().trim();
+    }
+
+    newCaption = await callModel(prompt);
+
+    // Word count hard cap
+    const wc = newCaption.split(/\s+/).filter(Boolean).length;
+    if (wc > wordLimit + 10) {
+      console.warn(`Rewrite too long (${wc} words), compressing...`);
+      const compressionPrompt = `This caption is too long. Rewrite in under ${wordLimit} words, keeping: hook line, 2-4 short body lines, CTA ("${cta}"), hashtags. No em dash. No markdown.\n\nCaption:\n${newCaption}`;
+      newCaption = await callModel(compressionPrompt);
     }
 
     const productImageUrls = (post.product?.images || []).map((img: any) => img.url);
@@ -103,7 +155,7 @@ Under 200 words, include 3-5 hashtags. No markdown formatting.`;
       post.product?.name || "product",
       post.product?.description || "",
       post.category as PostCategory,
-      post.batch.brand.tone,
+      brand.tone,
       referenceImage
     );
 

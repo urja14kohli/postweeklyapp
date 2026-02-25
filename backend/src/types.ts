@@ -4,9 +4,37 @@ export const createBrandSchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(500).optional(),
   tone: z.string().max(50).optional(),
+  // Onboarding fields (legacy)
+  brandVibe: z.string().max(60).optional(),
+  targetAudience: z.string().max(200).optional(),
+  brandLocation: z.string().max(100).optional(),
+  languageStyle: z.string().max(50).optional(),
+  ctaPreference: z.string().max(80).optional(),
+  captionLengthMode: z.string().max(20).optional(),
+  // Smart controls
+  avoidWords: z.string().max(300).optional(),
+  brandKeywords: z.string().max(300).optional(),
+  // Website ingestion
+  websiteUrl: z.string().max(300).optional(),
+  brandContextSummary: z.string().max(2000).optional(),
+  brandClaims: z.string().max(500).optional(),
+  onboardingComplete: z.boolean().optional(),
+  // Onboarding v2 fields
+  targetAudienceTags: z.string().max(1000).optional(),   // JSON array as string
+  targetAudienceNote: z.string().max(500).optional(),
+  primaryMarket: z.string().max(100).optional(),
+  primaryMarketCity: z.string().max(100).optional(),
+  captionLanguage: z.string().max(50).optional(),
+  keywordsToWeave: z.string().max(500).optional(),       // JSON array as string
+  doNotSayList: z.string().max(500).optional(),          // JSON array as string
+  onboardingCompletedAt: z.string().datetime().optional().nullable(),
 });
 
 export const updateBrandSchema = createBrandSchema.partial();
+
+export const ingestWebsiteSchema = z.object({
+  websiteUrl: z.string().url().max(300),
+});
 
 export const createProductSchema = z.object({
   name: z.string().min(1).max(100),

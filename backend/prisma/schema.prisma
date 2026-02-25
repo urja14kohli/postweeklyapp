@@ -71,6 +71,34 @@ model Brand {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  // Onboarding / brand intelligence fields
+  brandVibe          String?  // Premium minimal | Warm friendly | Bold edgy | Playful | Clean clinical | Traditional heritage
+  targetAudience     String?  // Free text e.g. "Urban working women in Delhi"
+  brandLocation      String?  // e.g. "Delhi", "Mumbai", "India"
+  languageStyle      String?  @default("English") // English | Hinglish | Hindi | Simple global English
+  ctaPreference      String?  // Shop now | Link in bio | DM to order | Comment below | Save this post
+  captionLengthMode  String?  @default("Medium")  // Short (60-80w) | Medium (80-120w)
+
+  // Smart Controls (power-user settings page)
+  avoidWords         String?  // comma-separated e.g. "luxury,sophisticated,Paris"
+  brandKeywords      String?  // comma-separated SEO keywords
+
+  // Website ingestion (Phase 1 simple)
+  websiteUrl             String?
+  brandContextSummary    String?  // LLM-extracted one-liner + tone summary
+  brandClaims            String?  // comma-separated key product claims
+  onboardingComplete     Boolean  @default(false)
+
+  // Onboarding v2 fields
+  targetAudienceTags    String?   // JSON array e.g. '["Women 25-34","New moms"]'
+  targetAudienceNote    String?   // Free text e.g. "Urban working women in Delhi"
+  primaryMarket         String?   // e.g. "Pan India", "Delhi NCR", "UAE"
+  primaryMarketCity     String?   // Optional free text override
+  captionLanguage       String?   // "English" | "Hinglish" | "Hindi" | "Global English"
+  keywordsToWeave       String?   // JSON array e.g. '["organic","ayurvedic"]'
+  doNotSayList          String?   // JSON array e.g. '["luxury","Paris"]'
+  onboardingCompletedAt DateTime? // null = show onboarding; set on finish
+
   user                user                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   products            Product[]
   batches             Batch[]

@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useNavigate, useLocation, Navigate } from "react-router-dom";
 import { Loader2, ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { verifyOtp, sendOtp } from "@/lib/auth-client";
 import { toast } from "sonner";
@@ -76,20 +75,23 @@ export default function VerifyOtp() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center">
+    <div className="flex min-h-screen items-center justify-center bg-white">
       <div className="w-full max-w-sm space-y-8 px-4">
         <div className="flex flex-col items-center space-y-3">
-          <img
-            src="/postweekly app logo zoomed.png"
-            alt="PostWeekly"
-            className="h-14 w-14"
-          />
-          <h1 className="text-2xl font-bold text-foreground">
+          <div className="flex items-center gap-2.5 mb-2">
+            <img
+              src="/postweekly app logo zoomed.png"
+              alt="PostWeekly"
+              className="h-9 w-9 rounded-lg"
+            />
+            <span className="text-[17px] font-bold text-gray-900 tracking-tight">PostWeekly</span>
+          </div>
+          <h1 className="text-[26px] font-bold text-gray-900">
             Check your email
           </h1>
-          <p className="text-center text-sm text-muted-foreground">
+          <p className="text-center text-sm text-gray-500">
             We sent a 6-digit code to{" "}
-            <span className="font-medium text-foreground">{email}</span>
+            <span className="font-medium text-gray-900">{email}</span>
           </p>
         </div>
 
@@ -110,30 +112,29 @@ export default function VerifyOtp() {
             ))}
           </div>
 
-          <Button
+          <button
             type="submit"
-            className="w-full"
-            size="lg"
+            className="w-full flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-[14px] font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-all duration-200"
             disabled={loading || otp.join("").length !== 6}
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              "Verify"
+              "Verify Code"
             )}
-          </Button>
+          </button>
         </form>
 
         <div className="flex flex-col items-center gap-3">
           <button
             onClick={handleResend}
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="text-sm text-gray-400 hover:text-gray-700 transition-colors"
           >
-            Didn't receive a code? Resend
+            Didn't receive a code? <span className="text-blue-600 font-medium">Resend</span>
           </button>
           <button
             onClick={() => navigate("/login")}
-            className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="flex items-center gap-1 text-sm text-gray-400 hover:text-gray-700 transition-colors"
           >
             <ArrowLeft className="h-3 w-3" /> Back to login
           </button>

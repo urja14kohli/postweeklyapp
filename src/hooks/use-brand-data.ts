@@ -51,6 +51,42 @@ export interface Brand {
   products: Product[];
   _count?: { products: number; batches: number };
   instagramConnection?: { username: string | null } | null;
+  // Onboarding / brand intelligence (legacy)
+  brandVibe: string | null;
+  targetAudience: string | null;
+  brandLocation: string | null;
+  languageStyle: string | null;
+  ctaPreference: string | null;
+  captionLengthMode: string | null;
+  // Smart Controls
+  avoidWords: string | null;
+  brandKeywords: string | null;
+  // Website ingestion
+  websiteUrl: string | null;
+  brandContextSummary: string | null;
+  brandClaims: string | null;
+  onboardingComplete: boolean;
+  // Onboarding v2
+  targetAudienceTags: string | null;     // JSON array as string
+  targetAudienceNote: string | null;
+  primaryMarket: string | null;
+  primaryMarketCity: string | null;
+  captionLanguage: string | null;
+  keywordsToWeave: string | null;        // JSON array as string
+  doNotSayList: string | null;           // JSON array as string
+  onboardingCompletedAt: string | null;  // ISO timestamp or null
+}
+
+export interface WebsiteIngestionResult {
+  brand: Brand;
+  extracted: {
+    brandContextSummary: string;
+    brandKeywords: string;
+    brandClaims: string;
+    avoidWords: string;
+    ctaDefault: string | null;
+    locationHint: string | null;
+  };
 }
 
 export function useBrands() {
@@ -75,6 +111,32 @@ export function useCreateBrand() {
       toast.success("Brand created!");
     },
     onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useUpdateBrand(brandId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Partial<Brand>) =>
+      api.patch<Brand>(`/api/brands/${brandId}`, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["brands"] });
+      toast.success("Brand updated!");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useIngestWebsite(brandId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (websiteUrl: string) =>
+      api.post<WebsiteIngestionResult>(`/api/brands/${brandId}/ingest-website`, { websiteUrl }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["brands"] });
+      toast.success("Website analyzed!", { description: "Brand context has been extracted and saved." });
+    },
+    onError: (e: Error) => toast.error(`Could not analyze website: ${e.message}`),
   });
 }
 
