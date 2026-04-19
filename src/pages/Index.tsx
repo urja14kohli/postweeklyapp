@@ -15,8 +15,8 @@ export default function Index() {
 
   if (isLoading) {
     return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      <div className="flex h-screen items-center justify-center bg-white">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
       </div>
     );
   }
@@ -24,19 +24,19 @@ export default function Index() {
   if (brand) return null;
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-md space-y-8">
-        <div className="flex flex-col items-center space-y-3">
+    <div className="flex min-h-screen items-center justify-center bg-white p-6">
+      <div className="w-full max-w-sm">
+        <div className="flex flex-col items-center mb-10">
           <img
-            src="/postweekly app logo zoomed.png"
-            alt="PostWeekly"
-            className="h-14 w-14"
+            src="/postweekly-logo.png"
+            alt="postweekly"
+            className="h-11 w-11 rounded-xl mb-8"
           />
-          <h1 className="text-2xl font-bold text-foreground">
-            Set up your brand
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            What's your brand called?
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Tell us about your brand to get started
+          <p className="text-[14px] text-muted-foreground mt-1.5 text-center">
+            We'll set up everything else in the next few steps
           </p>
         </div>
         <BrandSetupForm />

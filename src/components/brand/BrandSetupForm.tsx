@@ -1,89 +1,53 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
+import { Loader2, ArrowRight } from "lucide-react";
 import { useCreateBrand } from "@/hooks/use-brand-data";
-
-const TONES = ["Professional", "Casual", "Luxury", "Playful", "Minimalist"];
 
 export default function BrandSetupForm() {
   const navigate = useNavigate();
   const createBrand = useCreateBrand();
   const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [tone, setTone] = useState("Professional");
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name) return;
+    if (!name.trim()) return;
 
     createBrand.mutate(
-      { name, description: description || undefined, tone },
+      { name: name.trim() },
       { onSuccess: () => navigate("/dashboard") }
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-6">
       <div className="space-y-2">
-        <Label htmlFor="brand-name">
-          Brand Name <span className="text-primary">*</span>
-        </Label>
-        <Input
-          id="brand-name"
-          placeholder="e.g., Perfero"
+        <input
+          placeholder="Your brand name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
+          autoFocus
+          className="w-full rounded-2xl border-2 border-border/60 bg-white px-5 py-4 text-[16px] font-medium text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-foreground/20 transition-colors"
         />
+        <p className="text-[12px] text-muted-foreground px-1">
+          You can change this anytime in settings
+        </p>
       </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="brand-desc">Description (optional)</Label>
-        <Textarea
-          id="brand-desc"
-          placeholder="Brief description of your brand..."
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          rows={3}
-        />
-      </div>
-
-      <div className="space-y-2">
-        <Label>Brand Tone</Label>
-        <div className="flex flex-wrap gap-2">
-          {TONES.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTone(t)}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                tone === t
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-secondary text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <Button
+      <button
         type="submit"
-        className="w-full"
-        size="lg"
-        disabled={createBrand.isPending || !name}
+        disabled={createBrand.isPending || !name.trim()}
+        className="w-full flex items-center justify-center gap-2 rounded-2xl bg-foreground py-3.5 text-[14px] font-semibold text-background transition-all hover:bg-foreground/90 disabled:opacity-40 disabled:cursor-not-allowed"
       >
         {createBrand.isPending ? (
           <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
-          "Get Started"
+          <>
+            Continue
+            <ArrowRight className="h-4 w-4" />
+          </>
         )}
-      </Button>
+      </button>
     </form>
   );
 }

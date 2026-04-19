@@ -22,6 +22,8 @@ const CATEGORY_STYLE: Record<PostCategory, string> = {
     "Create a cozy, authentic flat-lay scene with this exact product as the hero. Surround it with complementary lifestyle items (flowers, fabric, small accessories). Warm inviting tones, top-down view. Keep the product exactly as it is — same shape, colors, branding, logo.",
   brand_story:
     "Place this exact product in a behind-the-scenes artisan setting with raw ingredients, natural materials, and craft tools around it. Warm muted earth tones, storytelling composition that suggests heritage and quality. Keep the product exactly as it is — same shape, colors, branding, logo.",
+  offer:
+    "Create a bold, eye-catching promotional composition with this exact product as the centerpiece. Use vibrant, high-contrast lighting with a clean background that draws attention. Add subtle sale/offer energy through dynamic angles and premium styling. Keep the product exactly as it is — same shape, colors, branding, logo.",
 };
 
 function resolveImagePath(imageUrl: string): string {

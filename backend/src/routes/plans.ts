@@ -3,12 +3,20 @@ import { prisma } from "../db.js";
 import { auth } from "../auth.js";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { env } from "../env.js";
-import { POST_CATEGORIES, type PostCategory } from "../types.js";
+import {
+  generatePlanSchema,
+  POST_CATEGORIES,
+  FREQUENCY_DAYS,
+  DEFAULT_TIMES,
+  type PostCategory,
+  type Frequency,
+  type Goal,
+} from "../types.js";
 import { getRandomHooks } from "../utils/hooks.js";
 import { grokChat, isGrokAvailable } from "../utils/grok.js";
 import { generatePostImage } from "../utils/image-generation.js";
 
-const batches = new Hono();
+const plans = new Hono();
 const genAI = new GoogleGenerativeAI(env.GOOGLE_API_KEY);
 
 async function getUser(c: any) {
@@ -43,12 +51,11 @@ function pickCTA(preferred?: string | null): string {
   return CTA_POOL[Math.floor(Math.random() * CTA_POOL.length)];
 }
 
-// ─── Word count utility ────────────────────────────────────────────────────────
 function countWords(text: string): number {
   return text.split(/\s+/).filter(Boolean).length;
 }
 
-// ─── Brand context interface ───────────────────────────────────────────────────
+// ─── Brand context ────────────────────────────────────────────────────────────
 interface BrandContext {
   tone: string;
   brandVibe?: string | null;
@@ -63,7 +70,80 @@ interface BrandContext {
   brandClaims?: string | null;
 }
 
-// ─── System prompt ────────────────────────────────────────────────────────────
+// ─── Scheduling ───────────────────────────────────────────────────────────────
+interface ScheduleSlot {
+  date: Date;
+  timeSlot: "morning" | "evening";
+}
+
+function buildSchedule(startDate: Date, frequency: Frequency, weeks: number): ScheduleSlot[] {
+  const slots: ScheduleSlot[] = [];
+  const days = FREQUENCY_DAYS[frequency];
+  const isTwiceDaily = frequency === "twice_daily";
+
+  for (let w = 0; w < weeks; w++) {
+    for (const dayOfWeek of days) {
+      const date = new Date(startDate);
+      date.setDate(date.getDate() + w * 7 + ((dayOfWeek - 1 + 7) % 7));
+
+      const morning = new Date(date);
+      morning.setHours(DEFAULT_TIMES.morning.hour, DEFAULT_TIMES.morning.minute, 0, 0);
+      slots.push({ date: morning, timeSlot: "morning" });
+
+      if (isTwiceDaily) {
+        const evening = new Date(date);
+        evening.setHours(DEFAULT_TIMES.evening.hour, DEFAULT_TIMES.evening.minute, 0, 0);
+        slots.push({ date: evening, timeSlot: "evening" });
+      }
+    }
+  }
+
+  return slots.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+// ─── Product distribution ─────────────────────────────────────────────────────
+function distributeProducts(
+  count: number,
+  productIds: string[],
+  focusProductId?: string
+): string[] {
+  if (productIds.length === 0) return [];
+
+  if (focusProductId && productIds.includes(focusProductId)) {
+    const focusCount = Math.ceil(count * 0.6);
+    const otherIds = productIds.filter((id) => id !== focusProductId);
+    const result: string[] = [];
+
+    for (let i = 0; i < focusCount; i++) result.push(focusProductId);
+    for (let i = 0; i < count - focusCount; i++) {
+      result.push(otherIds.length > 0 ? otherIds[i % otherIds.length] : focusProductId);
+    }
+
+    // Shuffle so focus product isn't all at the start
+    for (let i = result.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [result[i], result[j]] = [result[j], result[i]];
+    }
+    return result;
+  }
+
+  return Array.from({ length: count }, (_, i) => productIds[i % productIds.length]);
+}
+
+// ─── Category mix based on goal ───────────────────────────────────────────────
+function getCategoryMix(goal: Goal | undefined, count: number): PostCategory[] {
+  const patterns: Record<string, PostCategory[]> = {
+    stay_consistent: ["product", "lifestyle", "feature", "social_proof", "brand_story"],
+    launch_product: ["product", "feature", "product", "lifestyle", "social_proof"],
+    increase_sales: ["product", "social_proof", "offer", "feature", "lifestyle"],
+    build_brand: ["brand_story", "lifestyle", "social_proof", "product", "feature"],
+  };
+
+  const pattern = patterns[goal || "stay_consistent"];
+  return Array.from({ length: count }, (_, i) => pattern[i % pattern.length]);
+}
+
+// ─── Caption generation ───────────────────────────────────────────────────────
 const CAPTION_SYSTEM_PROMPT =
   `You are an expert Instagram caption strategist for product-based brands. ` +
   `You write short, punchy, high-converting captions with a clear structure. ` +
@@ -71,7 +151,6 @@ const CAPTION_SYSTEM_PROMPT =
   `You always write exactly as instructed: hook line, 2-4 body lines, CTA, hashtags. ` +
   `No invented geography. No fluff. No over-writing.`;
 
-// ─── Caption prompt builder ───────────────────────────────────────────────────
 function buildCaptionPrompt(
   productName: string,
   productDescription: string,
@@ -105,6 +184,8 @@ function buildCaptionPrompt(
       "Write as a believable real customer voice. First-person, honest, no exaggeration. Like a friend recommending.",
     brand_story:
       "Short mission-driven insight. What does this brand stand for? Keep it grounded and authentic, not grand.",
+    offer:
+      "Create urgency around a deal or limited availability. Be direct, not salesy. State the offer clearly.",
   };
 
   return `You are writing an Instagram caption for a real product brand.
@@ -145,8 +226,7 @@ HARD RULES:
 Write only the caption. Nothing else.`;
 }
 
-// ─── Caption generator with word cap enforcement ───────────────────────────────
-async function generateCaptionWithGrok(
+async function generateCaption(
   productName: string,
   productDescription: string,
   category: PostCategory,
@@ -179,7 +259,6 @@ async function generateCaptionWithGrok(
 
   let caption = await callModel(prompt);
 
-  // Word count hard cap — one compression retry if over limit
   if (countWords(caption) > wordLimit + 10) {
     console.warn(`Caption too long (${countWords(caption)} words), compressing...`);
     const compressionPrompt = `This caption is too long. Rewrite it in under ${wordLimit} words, keeping the exact same structure: hook line, 2-4 short body lines, CTA ("${pickCTA(brand.ctaPreference)}"), hashtags. No em dash. No markdown.\n\nOriginal:\n${caption}`;
@@ -197,9 +276,10 @@ async function getPostImage(
   brandTone: string,
   productImageUrls: string[]
 ): Promise<string | null> {
-  const referenceImage = productImageUrls.length > 0
-    ? productImageUrls[Math.floor(Math.random() * productImageUrls.length)]
-    : undefined;
+  const referenceImage =
+    productImageUrls.length > 0
+      ? productImageUrls[Math.floor(Math.random() * productImageUrls.length)]
+      : undefined;
 
   const aiImage = await generatePostImage(
     productName,
@@ -214,7 +294,9 @@ async function getPostImage(
 }
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
-batches.get("/:brandId", async (c) => {
+
+// List all plans for a brand
+plans.get("/:brandId", async (c) => {
   const user = await getUser(c);
   if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
 
@@ -223,21 +305,22 @@ batches.get("/:brandId", async (c) => {
   });
   if (!brand) return c.json({ error: { message: "Brand not found", code: "NOT_FOUND" } }, 404);
 
-  const batchList = await prisma.batch.findMany({
+  const planList = await prisma.plan.findMany({
     where: { brandId: brand.id },
     include: {
       posts: {
         include: { product: { include: { images: true } } },
-        orderBy: { dayOfWeek: "asc" },
+        orderBy: { scheduledAt: "asc" },
       },
     },
-    orderBy: { weekStart: "desc" },
+    orderBy: { startDate: "desc" },
   });
 
-  return c.json({ data: batchList });
+  return c.json({ data: planList });
 });
 
-batches.get("/:brandId/current", async (c) => {
+// Get current week's plan
+plans.get("/:brandId/current", async (c) => {
   const user = await getUser(c);
   if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
 
@@ -248,20 +331,21 @@ batches.get("/:brandId/current", async (c) => {
 
   const weekStart = getWeekStart();
 
-  const batch = await prisma.batch.findFirst({
-    where: { brandId: brand.id, weekStart },
+  const plan = await prisma.plan.findFirst({
+    where: { brandId: brand.id, startDate: weekStart },
     include: {
       posts: {
         include: { product: { include: { images: true } } },
-        orderBy: { dayOfWeek: "asc" },
+        orderBy: { scheduledAt: "asc" },
       },
     },
   });
 
-  return c.json({ data: batch });
+  return c.json({ data: plan });
 });
 
-batches.post("/:brandId/generate", async (c) => {
+// Generate a new plan
+plans.post("/:brandId/generate", async (c) => {
   const user = await getUser(c);
   if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
 
@@ -271,24 +355,58 @@ batches.post("/:brandId/generate", async (c) => {
   });
   if (!brand) return c.json({ error: { message: "Brand not found", code: "NOT_FOUND" } }, 404);
 
-  if (brand.products.length === 0) {
-    return c.json({ error: { message: "Add at least one product first", code: "NO_PRODUCTS" } }, 400);
+  const body = await c.req.json();
+  const parsed = generatePlanSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: { message: "Invalid input", code: "VALIDATION_ERROR" } }, 400);
+  }
+
+  const { productIds, frequency, goal, focusProductId, weeks } = parsed.data;
+
+  // Verify all products belong to this brand
+  const validProducts = brand.products.filter((p) => productIds.includes(p.id));
+  if (validProducts.length === 0) {
+    return c.json({ error: { message: "No valid products selected", code: "NO_PRODUCTS" } }, 400);
   }
 
   const weekStart = getWeekStart();
 
-  const existing = await prisma.batch.findFirst({
-    where: { brandId: brand.id, weekStart },
+  const existing = await prisma.plan.findFirst({
+    where: { brandId: brand.id, startDate: weekStart },
   });
   if (existing) {
-    return c.json({ error: { message: "Batch already exists for this week", code: "ALREADY_EXISTS" } }, 400);
+    return c.json(
+      { error: { message: "A plan already exists for this week", code: "ALREADY_EXISTS" } },
+      400
+    );
   }
 
-  const batch = await prisma.batch.create({
-    data: { weekStart, brandId: brand.id, status: "generating" },
+  // Create plan
+  const plan = await prisma.plan.create({
+    data: {
+      brandId: brand.id,
+      startDate: weekStart,
+      weeks,
+      frequency,
+      goal: goal || null,
+      focusProductId: focusProductId || null,
+      status: "generating",
+    },
   });
 
-  // Build brand context once, reuse across all 5 posts
+  // Build schedule slots
+  const slots = buildSchedule(weekStart, frequency as Frequency, weeks);
+  const totalPosts = slots.length;
+
+  // Distribute products and categories
+  const productAssignment = distributeProducts(
+    totalPosts,
+    validProducts.map((p) => p.id),
+    focusProductId
+  );
+  const categories = getCategoryMix(goal as Goal | undefined, totalPosts);
+  const hooks = getRandomHooks(totalPosts);
+
   const brandContext: BrandContext = {
     tone: brand.tone,
     brandVibe: brand.brandVibe,
@@ -303,39 +421,29 @@ batches.post("/:brandId/generate", async (c) => {
     brandClaims: brand.brandClaims,
   };
 
-  const hooks = getRandomHooks(5);
-
-  const postPromises = POST_CATEGORIES.map(async (category, index) => {
-    const product = brand.products[index % brand.products.length];
+  // Generate all posts in parallel
+  const postPromises = slots.map(async (slot, index) => {
+    const assignedProductId = productAssignment[index];
+    const product = validProducts.find((p) => p.id === assignedProductId) || validProducts[0];
     const productImageUrls = product.images.map((img) => img.url);
+    const category = categories[index];
     const hook = hooks[index] || hooks[0];
 
     const [caption, imageUrl] = await Promise.all([
-      generateCaptionWithGrok(
-        product.name,
-        product.description || "",
-        category,
-        hook,
-        brandContext
-      ),
-      getPostImage(
-        product.name,
-        product.description || "",
-        category,
-        brand.tone,
-        productImageUrls
-      ),
+      generateCaption(product.name, product.description || "", category, hook, brandContext),
+      getPostImage(product.name, product.description || "", category, brand.tone, productImageUrls),
     ]);
 
     return prisma.post.create({
       data: {
-        dayOfWeek: index,
+        scheduledAt: slot.date,
+        timeSlot: slot.timeSlot,
         caption,
         imageUrl,
         category,
         hook,
         status: "draft",
-        batchId: batch.id,
+        planId: plan.id,
         productId: product.id,
       },
     });
@@ -343,40 +451,41 @@ batches.post("/:brandId/generate", async (c) => {
 
   await Promise.all(postPromises);
 
-  await prisma.batch.update({
-    where: { id: batch.id },
+  await prisma.plan.update({
+    where: { id: plan.id },
     data: { status: "ready" },
   });
 
-  const fullBatch = await prisma.batch.findUnique({
-    where: { id: batch.id },
+  const fullPlan = await prisma.plan.findUnique({
+    where: { id: plan.id },
     include: {
       posts: {
         include: { product: { include: { images: true } } },
-        orderBy: { dayOfWeek: "asc" },
+        orderBy: { scheduledAt: "asc" },
       },
     },
   });
 
-  return c.json({ data: fullBatch }, 201);
+  return c.json({ data: fullPlan }, 201);
 });
 
-batches.delete("/:batchId", async (c) => {
+// Delete a plan
+plans.delete("/:planId", async (c) => {
   const user = await getUser(c);
   if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
 
-  const batch = await prisma.batch.findFirst({
+  const plan = await prisma.plan.findFirst({
     where: {
-      id: c.req.param("batchId"),
+      id: c.req.param("planId"),
       brand: { userId: user.id },
     },
   });
-  if (!batch) return c.json({ error: { message: "Batch not found", code: "NOT_FOUND" } }, 404);
+  if (!plan) return c.json({ error: { message: "Plan not found", code: "NOT_FOUND" } }, 404);
 
-  await prisma.post.deleteMany({ where: { batchId: batch.id } });
-  await prisma.batch.delete({ where: { id: batch.id } });
+  await prisma.post.deleteMany({ where: { planId: plan.id } });
+  await prisma.plan.delete({ where: { id: plan.id } });
 
   return c.json({ data: { success: true } });
 });
 
-export default batches;
+export default plans;

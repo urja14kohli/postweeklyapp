@@ -5,7 +5,7 @@ import { sendOtp } from "@/lib/auth-client";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
-const BRAND = "#E8572A";
+const BRAND = "#FF6B4A";
 
 function IGCard({
   image, brand, handle, caption, likes, avatarLogo, avatarLetter, avatarBg, style,
@@ -60,8 +60,13 @@ function IGCard({
 function FloatEmoji({ emoji, style }: { emoji: string; style?: React.CSSProperties }) {
   return (
     <div
-      className="absolute z-20 h-9 w-9 rounded-full bg-white flex items-center justify-center text-lg select-none"
-      style={{ border: "1px solid #E5E7EB", boxShadow: "0 2px 10px rgba(0,0,0,0.08)", ...style }}
+      className="absolute z-20 h-9 w-9 rounded-full flex items-center justify-center text-lg select-none"
+      style={{
+        background: "#FFFFFF",
+        border: "1px solid rgba(255, 107, 74, 0.28)",
+        boxShadow: "0 4px 12px rgba(0,0,0,0.06)",
+        ...style,
+      }}
     >
       {emoji}
     </div>
@@ -88,7 +93,7 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-screen" style={{ background: '#ffffff' }}>
+    <div className="flex min-h-screen bg-white">
 
       {/* ══════════════════════════════════
           LEFT — exactly 50% width, full height
@@ -128,7 +133,7 @@ export default function Login() {
               avatarLogo="/logo-lumenbloom.png"
               style={{ top: "140px", left: "310px", transform: "rotate(-2deg)", zIndex: 3 }}
             />
-            {/* Brand-orange heart reaction — top right */}
+            {/* Brand heart reaction — top right */}
             <div style={{
               position: "absolute",
               top: "6px",
@@ -141,7 +146,7 @@ export default function Login() {
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              boxShadow: "0 2px 8px rgba(232,87,42,0.35)",
+              boxShadow: "0 2px 8px rgba(255,107,74,0.40)",
               transform: "rotate(12deg)",
             }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
@@ -161,7 +166,7 @@ export default function Login() {
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              boxShadow: "0 2px 6px rgba(232,87,42,0.3)",
+              boxShadow: "0 2px 6px rgba(255,107,74,0.35)",
             }}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="white">
                 <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
@@ -225,9 +230,14 @@ export default function Login() {
         <div className="w-full" style={{ maxWidth: "460px" }}>
 
           {/* Logo */}
-          <div className="flex items-center gap-2.5 mb-10">
-            <img src="/postweekly app logo zoomed.png" alt="PostWeekly" className="h-9 w-9 rounded-lg" />
-            <span className="text-[16px] font-semibold text-gray-900 tracking-tight">PostWeekly</span>
+          <div className="flex items-center gap-3 mb-10">
+            <img src="/postweekly-logo.png" alt="postweekly" className="h-14 w-14 rounded-xl" />
+            <span
+              className="tracking-tight font-bold"
+              style={{ fontSize: "30px", color: BRAND }}
+            >
+              postweekly
+            </span>
           </div>
 
           {/* Heading */}
@@ -259,7 +269,7 @@ export default function Login() {
               }}
               onFocus={(e) => {
                 e.currentTarget.style.borderColor = BRAND;
-                e.currentTarget.style.boxShadow = "0 0 0 3px rgba(232,87,42,0.1)";
+                e.currentTarget.style.boxShadow = "0 0 0 3px rgba(255,107,74,0.16)";
               }}
               onBlur={(e) => {
                 e.currentTarget.style.borderColor = "#D1D5DB";
@@ -272,7 +282,7 @@ export default function Login() {
               disabled={loading || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)}
               className="w-full flex items-center justify-center gap-2 text-[14px] font-semibold text-white transition-all duration-150 mt-3"
               style={{
-                background: BRAND,
+                background: "rgba(255, 107, 74, 0.96)",
                 borderRadius: "100px",
                 paddingTop: "10px",
                 paddingBottom: "10px",

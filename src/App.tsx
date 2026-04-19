@@ -5,8 +5,8 @@ import VerifyOtp from "./pages/VerifyOtp";
 import Index from "./pages/Index";
 import Dashboard from "./pages/Dashboard";
 import Products from "./pages/Products";
-import Content from "./pages/Content";
-import BrandSettings from "./pages/BrandSettings";
+import PlanPage from "./pages/Plan";
+import Profile from "./pages/Profile";
 import AppLayout from "./components/layout/AppLayout";
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -15,7 +15,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (isLoading) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
       </div>
     );
   }
@@ -66,10 +66,13 @@ export default function App() {
         }
       >
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/plan" element={<PlanPage />} />
         <Route path="/products" element={<Products />} />
-        <Route path="/content" element={<Content />} />
-        <Route path="/settings" element={<BrandSettings />} />
+        <Route path="/profile" element={<Profile />} />
       </Route>
+      {/* Redirects */}
+      <Route path="/settings" element={<Navigate to="/profile" replace />} />
+      <Route path="/content" element={<Navigate to="/plan" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   );

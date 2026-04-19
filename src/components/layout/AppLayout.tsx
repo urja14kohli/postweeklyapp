@@ -1,43 +1,21 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Package, FileText, Sun, Moon, Settings } from "lucide-react";
+import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
+import { LayoutDashboard, CalendarDays, Package, User, ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useActiveBrand } from "@/hooks/use-brand-data";
 import { useEffect, useState, useRef } from "react";
 import BrandOnboarding from "@/components/brand/BrandOnboarding";
 
-// Settings is NOT in the main nav — it's a separate icon button in the header right
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/plan", label: "Plan", icon: CalendarDays },
   { to: "/products", label: "Products", icon: Package },
-  { to: "/content", label: "Content", icon: FileText },
+  { to: "/profile", label: "Profile", icon: User },
 ];
-
-function useTheme() {
-  const [dark, setDark] = useState(() => {
-    if (typeof window === "undefined") return true;
-    return localStorage.getItem("theme") !== "light";
-  });
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (dark) {
-      root.classList.add("dark");
-      root.classList.remove("light");
-      localStorage.setItem("theme", "dark");
-    } else {
-      root.classList.remove("dark");
-      root.classList.add("light");
-      localStorage.setItem("theme", "light");
-    }
-  }, [dark]);
-
-  return { dark, toggle: () => setDark((d) => !d) };
-}
 
 export default function AppLayout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { brand, isLoading } = useActiveBrand();
-  const theme = useTheme();
 
   const [showOnboarding, setShowOnboarding] = useState(false);
   const onboardingChecked = useRef(false);
@@ -57,13 +35,15 @@ export default function AppLayout() {
   if (isLoading || !brand) {
     return (
       <div className="flex h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
       </div>
     );
   }
 
+  const showBackButton = location.pathname !== "/dashboard";
+
   return (
-    <div className="min-h-screen">
+    <div className="flex min-h-screen bg-background">
       {showOnboarding && (
         <BrandOnboarding
           brand={brand}
@@ -71,67 +51,68 @@ export default function AppLayout() {
         />
       )}
 
-      <header className="sticky top-0 z-40 border-b border-border header-bg backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6">
-          {/* Brand identity */}
-          <div className="flex items-center gap-3">
-            <img src="/postweekly app logo zoomed.png" alt="PostWeekly" className="h-9 w-9" />
-            <div>
-              <p className="text-sm font-bold leading-tight">PostWeekly</p>
-              <p className="text-xs text-muted-foreground">{brand.name}</p>
-            </div>
-          </div>
+      {/* Sidebar */}
+      <aside className="fixed left-0 top-0 z-30 flex h-full w-[220px] flex-col border-r border-border/60 bg-card">
+        {/* Logo */}
+        <div className="flex items-center gap-2.5 px-5 py-5">
+          <img src="/postweekly-logo.png" alt="postweekly" className="h-7 w-7 rounded-lg" />
+          <span className="text-[14px] font-semibold tracking-tight text-foreground">postweekly</span>
+        </div>
 
-          {/* Main nav */}
-          <nav className="flex items-center gap-1 rounded-lg border border-border bg-card p-1">
+        {/* Nav */}
+        <nav className="flex-1 px-3 pt-2">
+          <div className="space-y-0.5">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
                   cn(
-                    "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                    "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all",
                     isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "bg-foreground text-background"
+                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
                   )
                 }
               >
-                <item.icon className="h-3.5 w-3.5" />
+                <item.icon className="h-4 w-4" />
                 {item.label}
               </NavLink>
             ))}
-          </nav>
+          </div>
+        </nav>
 
-          {/* Right: settings icon + theme toggle */}
-          <div className="flex items-center gap-1">
-            <NavLink
-              to="/settings"
-              title="Brand settings"
-              className={({ isActive }) =>
-                cn(
-                  "flex h-9 w-9 items-center justify-center rounded-lg border border-border transition-colors",
-                  isActive
-                    ? "bg-secondary text-foreground border-foreground/20"
-                    : "text-muted-foreground hover:text-foreground hover:bg-secondary"
-                )
-              }
-            >
-              <Settings className="h-4 w-4" />
-            </NavLink>
-
-            <button
-              onClick={theme.toggle}
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:text-foreground hover:bg-secondary"
-            >
-              {theme.dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+        {/* Brand info at bottom */}
+        <div className="border-t border-border/60 px-4 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-[12px] font-bold text-primary">
+              {brand.name.charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <p className="text-[12px] font-medium text-foreground truncate">{brand.name}</p>
+              <p className="text-[10px] text-muted-foreground">{brand.brandVibe || "Brand"}</p>
+            </div>
           </div>
         </div>
-      </header>
+      </aside>
 
-      <main className="mx-auto max-w-7xl px-6 py-8">
-        <Outlet />
+      {/* Main content */}
+      <main className="flex-1 pl-[220px]">
+        {/* Top bar with back button */}
+        {showBackButton && (
+          <div className="sticky top-0 z-20 border-b border-border/40 bg-background/95 backdrop-blur-sm px-8 py-3">
+            <button
+              onClick={() => navigate(-1)}
+              className="flex items-center gap-1 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+              Back
+            </button>
+          </div>
+        )}
+        <div className="mx-auto max-w-5xl px-8 py-8">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import { useNavigate, useLocation, Navigate } from "react-router-dom";
 import { Loader2, ArrowLeft } from "lucide-react";
-import { Input } from "@/components/ui/input";
 import { verifyOtp, sendOtp } from "@/lib/auth-client";
 import { toast } from "sonner";
+
+const BRAND = "#FF6B4A";
 
 export default function VerifyOtp() {
   const location = useLocation();
@@ -74,31 +75,30 @@ export default function VerifyOtp() {
     }
   }
 
+  const isComplete = otp.join("").length === 6;
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-white">
-      <div className="w-full max-w-sm space-y-8 px-4">
-        <div className="flex flex-col items-center space-y-3">
-          <div className="flex items-center gap-2.5 mb-2">
-            <img
-              src="/postweekly app logo zoomed.png"
-              alt="PostWeekly"
-              className="h-9 w-9 rounded-lg"
-            />
-            <span className="text-[17px] font-bold text-gray-900 tracking-tight">PostWeekly</span>
+      <div className="w-full max-w-sm px-6">
+        <div className="flex flex-col items-center">
+          <div className="flex items-center gap-2.5 mb-8">
+            <img src="/postweekly-logo.png" alt="postweekly" className="h-9 w-9 rounded-lg" />
+            <span className="text-lg font-semibold tracking-tight" style={{ color: BRAND }}>postweekly</span>
           </div>
-          <h1 className="text-[26px] font-bold text-gray-900">
+
+          <h1 className="text-2xl font-bold text-gray-900">
             Check your email
           </h1>
-          <p className="text-center text-sm text-gray-500">
+          <p className="text-center text-[14px] text-gray-500 mt-2">
             We sent a 6-digit code to{" "}
             <span className="font-medium text-gray-900">{email}</span>
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="flex justify-center gap-2" onPaste={handlePaste}>
+        <form onSubmit={handleSubmit} className="mt-8">
+          <div className="flex justify-center gap-2.5" onPaste={handlePaste}>
             {otp.map((digit, i) => (
-              <Input
+              <input
                 key={i}
                 ref={(el) => { inputRefs.current[i] = el; }}
                 type="text"
@@ -107,34 +107,51 @@ export default function VerifyOtp() {
                 value={digit}
                 onChange={(e) => handleChange(i, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(i, e)}
-                className="h-12 w-12 text-center text-lg font-semibold"
+                className="h-12 w-11 rounded-lg border text-center text-lg font-semibold text-gray-900 outline-none transition-all"
+                style={{
+                  borderColor: digit ? BRAND : "#E5E7EB",
+                  boxShadow: digit ? `0 0 0 2px rgba(255,107,74,0.12)` : "none",
+                  background: "#FAFAFA",
+                }}
+                onFocus={(e) => {
+                  e.currentTarget.style.borderColor = BRAND;
+                  e.currentTarget.style.boxShadow = "0 0 0 2px rgba(255,107,74,0.16)";
+                }}
+                onBlur={(e) => {
+                  if (!digit) {
+                    e.currentTarget.style.borderColor = "#E5E7EB";
+                    e.currentTarget.style.boxShadow = "none";
+                  }
+                }}
               />
             ))}
           </div>
 
           <button
             type="submit"
-            className="w-full flex items-center justify-center gap-2 rounded-lg px-4 py-3 text-[14px] font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed transition-all duration-200"
-            disabled={loading || otp.join("").length !== 6}
+            disabled={loading || !isComplete}
+            className="w-full flex items-center justify-center gap-2 text-[14px] font-semibold text-white transition-all duration-150 mt-6 disabled:opacity-40 disabled:cursor-not-allowed"
+            style={{
+              background: BRAND,
+              borderRadius: "100px",
+              paddingTop: "11px",
+              paddingBottom: "11px",
+            }}
           >
-            {loading ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              "Verify Code"
-            )}
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Verify Code"}
           </button>
         </form>
 
-        <div className="flex flex-col items-center gap-3">
+        <div className="flex flex-col items-center gap-3 mt-8">
           <button
             onClick={handleResend}
-            className="text-sm text-gray-400 hover:text-gray-700 transition-colors"
+            className="text-[13px] text-gray-400 hover:text-gray-600 transition-colors"
           >
-            Didn't receive a code? <span className="text-blue-600 font-medium">Resend</span>
+            Didn't receive a code? <span style={{ color: BRAND }} className="font-medium">Resend</span>
           </button>
           <button
             onClick={() => navigate("/login")}
-            className="flex items-center gap-1 text-sm text-gray-400 hover:text-gray-700 transition-colors"
+            className="flex items-center gap-1 text-[13px] text-gray-400 hover:text-gray-600 transition-colors"
           >
             <ArrowLeft className="h-3 w-3" /> Back to login
           </button>

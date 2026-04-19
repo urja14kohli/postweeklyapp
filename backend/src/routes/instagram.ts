@@ -197,14 +197,14 @@ instagram.post("/publish/:postId", async (c) => {
   const post = await prisma.post.findFirst({
     where: {
       id: c.req.param("postId"),
-      batch: { brand: { userId: user.id } },
+      plan: { brand: { userId: user.id } },
     },
-    include: { batch: { include: { brand: { include: { instagramConnection: true } } } } },
+    include: { plan: { include: { brand: { include: { instagramConnection: true } } } } },
   });
 
   if (!post) return c.json({ error: { message: "Post not found", code: "NOT_FOUND" } }, 404);
 
-  const igConn = post.batch.brand.instagramConnection;
+  const igConn = post.plan.brand.instagramConnection;
   if (!igConn) {
     return c.json({ error: { message: "Instagram not connected", code: "NOT_CONNECTED" } }, 400);
   }

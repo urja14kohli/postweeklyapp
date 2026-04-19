@@ -101,7 +101,7 @@ model Brand {
 
   user                user                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   products            Product[]
-  batches             Batch[]
+  plans               Plan[]
   instagramConnection InstagramConnection?
   facebookConnection  FacebookConnection?
 }
@@ -129,32 +129,37 @@ model ProductImage {
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 }
 
-model Batch {
-  id        String   @id @default(cuid())
-  weekStart DateTime
-  status    String   @default("generating")
-  brandId   String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model Plan {
+  id             String   @id @default(cuid())
+  brandId        String
+  startDate      DateTime
+  weeks          Int      @default(1)
+  frequency      String   @default("5_per_week")
+  goal           String?
+  focusProductId String?
+  status         String   @default("generating")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   brand Brand  @relation(fields: [brandId], references: [id], onDelete: Cascade)
   posts Post[]
 }
 
 model Post {
-  id        String   @id @default(cuid())
-  dayOfWeek Int
-  caption   String
-  imageUrl  String?
-  category  String
-  status    String   @default("draft")
-  hook      String?
-  batchId   String
-  productId String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  scheduledAt DateTime
+  timeSlot    String   @default("morning")
+  caption     String
+  imageUrl    String?
+  category    String
+  status      String   @default("draft")
+  hook        String?
+  planId      String
+  productId   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  batch   Batch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  plan    Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 }
 

@@ -20,21 +20,26 @@ export interface Product {
 
 export interface Post {
   id: string;
-  dayOfWeek: number;
+  scheduledAt: string;
+  timeSlot: string;
   caption: string;
   imageUrl: string | null;
   category: string;
   status: string;
   hook: string | null;
-  batchId: string;
+  planId: string;
   productId: string | null;
   product?: Product;
   createdAt: string;
 }
 
-export interface Batch {
+export interface Plan {
   id: string;
-  weekStart: string;
+  startDate: string;
+  weeks: number;
+  frequency: string;
+  goal: string | null;
+  focusProductId: string | null;
   status: string;
   brandId: string;
   posts: Post[];
@@ -49,32 +54,28 @@ export interface Brand {
   logoUrl: string | null;
   userId: string;
   products: Product[];
-  _count?: { products: number; batches: number };
+  _count?: { products: number; plans: number };
   instagramConnection?: { username: string | null } | null;
-  // Onboarding / brand intelligence (legacy)
   brandVibe: string | null;
   targetAudience: string | null;
   brandLocation: string | null;
   languageStyle: string | null;
   ctaPreference: string | null;
   captionLengthMode: string | null;
-  // Smart Controls
   avoidWords: string | null;
   brandKeywords: string | null;
-  // Website ingestion
   websiteUrl: string | null;
   brandContextSummary: string | null;
   brandClaims: string | null;
   onboardingComplete: boolean;
-  // Onboarding v2
-  targetAudienceTags: string | null;     // JSON array as string
+  targetAudienceTags: string | null;
   targetAudienceNote: string | null;
   primaryMarket: string | null;
   primaryMarketCity: string | null;
   captionLanguage: string | null;
-  keywordsToWeave: string | null;        // JSON array as string
-  doNotSayList: string | null;           // JSON array as string
-  onboardingCompletedAt: string | null;  // ISO timestamp or null
+  keywordsToWeave: string | null;
+  doNotSayList: string | null;
+  onboardingCompletedAt: string | null;
 }
 
 export interface WebsiteIngestionResult {
@@ -88,6 +89,8 @@ export interface WebsiteIngestionResult {
     locationHint: string | null;
   };
 }
+
+// ─── Brand hooks ────────────────────────────────────────────────────────────
 
 export function useBrands() {
   return useQuery({
@@ -108,7 +111,7 @@ export function useCreateBrand() {
       api.post<Brand>("/api/brands", data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["brands"] });
-      toast.success("Brand created!");
+      toast.success("Brand created");
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -121,7 +124,7 @@ export function useUpdateBrand(brandId: string | undefined) {
       api.patch<Brand>(`/api/brands/${brandId}`, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["brands"] });
-      toast.success("Brand updated!");
+      toast.success("Brand updated");
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -134,11 +137,13 @@ export function useIngestWebsite(brandId: string | undefined) {
       api.post<WebsiteIngestionResult>(`/api/brands/${brandId}/ingest-website`, { websiteUrl }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["brands"] });
-      toast.success("Website analyzed!", { description: "Brand context has been extracted and saved." });
+      toast.success("Website analyzed", { description: "Brand context has been extracted." });
     },
     onError: (e: Error) => toast.error(`Could not analyze website: ${e.message}`),
   });
 }
+
+// ─── Product hooks ──────────────────────────────────────────────────────────
 
 export function useProducts(brandId: string | undefined) {
   return useQuery({
@@ -156,7 +161,7 @@ export function useCreateProduct(brandId: string | undefined) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["products", brandId] });
       qc.invalidateQueries({ queryKey: ["brands"] });
-      toast.success("Product added!", { description: "Your product has been added successfully." });
+      toast.success("Product added");
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -192,47 +197,60 @@ export function useUploadProductImage(productId: string | undefined) {
   });
 }
 
-export function useCurrentBatch(brandId: string | undefined) {
+// ─── Plan hooks ─────────────────────────────────────────────────────────────
+
+export interface GeneratePlanInput {
+  productIds: string[];
+  frequency: "3_per_week" | "5_per_week" | "daily" | "twice_daily";
+  goal?: "stay_consistent" | "launch_product" | "increase_sales" | "build_brand";
+  focusProductId?: string;
+  weeks: 1 | 2;
+}
+
+export function useCurrentPlan(brandId: string | undefined) {
   return useQuery({
-    queryKey: ["batch", "current", brandId],
-    queryFn: () => api.get<Batch | null>(`/api/batches/${brandId}/current`),
+    queryKey: ["plan", "current", brandId],
+    queryFn: () => api.get<Plan | null>(`/api/plans/${brandId}/current`),
     enabled: !!brandId,
   });
 }
 
-export function useBatches(brandId: string | undefined) {
+export function usePlans(brandId: string | undefined) {
   return useQuery({
-    queryKey: ["batches", brandId],
-    queryFn: () => api.get<Batch[]>(`/api/batches/${brandId}`),
+    queryKey: ["plans", brandId],
+    queryFn: () => api.get<Plan[]>(`/api/plans/${brandId}`),
     enabled: !!brandId,
   });
 }
 
-export function useGenerateBatch(brandId: string | undefined) {
+export function useGeneratePlan(brandId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.post<Batch>(`/api/batches/${brandId}/generate`),
+    mutationFn: (input: GeneratePlanInput) =>
+      api.post<Plan>(`/api/plans/${brandId}/generate`, input),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["batch"] });
-      qc.invalidateQueries({ queryKey: ["batches"] });
-      toast.success("Posts generated!", { description: "Your weekly content is ready for review." });
+      qc.invalidateQueries({ queryKey: ["plan"] });
+      qc.invalidateQueries({ queryKey: ["plans"] });
+      toast.success("Plan created", { description: "Your content is ready for review." });
     },
     onError: (e: Error) => toast.error(e.message),
   });
 }
 
-export function useDeleteBatch(brandId: string | undefined) {
+export function useDeletePlan(brandId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (batchId: string) => api.delete(`/api/batches/${batchId}`),
+    mutationFn: (planId: string) => api.delete(`/api/plans/${planId}`),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["batch"] });
-      qc.invalidateQueries({ queryKey: ["batches"] });
-      toast.success("Batch deleted — you can regenerate now.");
+      qc.invalidateQueries({ queryKey: ["plan"] });
+      qc.invalidateQueries({ queryKey: ["plans"] });
+      toast.success("Plan deleted");
     },
     onError: (e: Error) => toast.error(e.message),
   });
 }
+
+// ─── Post hooks ─────────────────────────────────────────────────────────────
 
 export function useUpdatePost() {
   const qc = useQueryClient();
@@ -240,8 +258,8 @@ export function useUpdatePost() {
     mutationFn: ({ postId, data }: { postId: string; data: { caption?: string; status?: string } }) =>
       api.patch<Post>(`/api/posts/${postId}`, data),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["batch"] });
-      qc.invalidateQueries({ queryKey: ["batches"] });
+      qc.invalidateQueries({ queryKey: ["plan"] });
+      qc.invalidateQueries({ queryKey: ["plans"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -252,23 +270,25 @@ export function useRewritePost() {
   return useMutation({
     mutationFn: (postId: string) => api.post<Post>(`/api/posts/${postId}/rewrite`),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["batch"] });
-      qc.invalidateQueries({ queryKey: ["batches"] });
-      toast.success("Caption rewritten!");
+      qc.invalidateQueries({ queryKey: ["plan"] });
+      qc.invalidateQueries({ queryKey: ["plans"] });
+      toast.success("Caption rewritten");
     },
     onError: (e: Error) => toast.error(e.message),
   });
 }
 
+// ─── Dashboard stats ────────────────────────────────────────────────────────
+
 export function useDashboardStats(brandId: string | undefined) {
   const { data: products } = useProducts(brandId);
-  const { data: batches } = useBatches(brandId);
+  const { data: plans } = usePlans(brandId);
 
-  const totalPosts = batches?.reduce((acc, b) => acc + b.posts.length, 0) || 0;
-  const currentBatch = batches?.[0];
-  const postsThisWeek = currentBatch?.posts.length || 0;
-  const approvedThisWeek = currentBatch?.posts.filter((p) => p.status === "approved").length || 0;
-  const weekStreak = batches?.length || 0;
+  const totalPosts = plans?.reduce((acc, p) => acc + p.posts.length, 0) || 0;
+  const currentPlan = plans?.[0];
+  const postsThisWeek = currentPlan?.posts.length || 0;
+  const approvedThisWeek = currentPlan?.posts.filter((p) => p.status === "approved").length || 0;
+  const weekStreak = plans?.length || 0;
 
   return {
     productsCount: products?.length || 0,
@@ -276,6 +296,6 @@ export function useDashboardStats(brandId: string | undefined) {
     approvedThisWeek,
     totalPosts,
     weekStreak,
-    batches: batches || [],
+    plans: plans || [],
   };
 }

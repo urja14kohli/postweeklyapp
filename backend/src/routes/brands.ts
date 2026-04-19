@@ -32,7 +32,7 @@ brands.get("/", async (c) => {
     where: { userId: user.id },
     include: {
       products: { include: { images: true } },
-      _count: { select: { products: true, batches: true } },
+      _count: { select: { products: true, plans: true } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -135,7 +135,7 @@ brands.post("/:id/ingest-website", async (c) => {
     try {
       const res = await fetch(websiteUrl, {
         signal: controller.signal,
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; PostWeekly/1.0; +https://postweekly.app)" },
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; postweekly/1.0; +https://postweekly.app)" },
       });
       clearTimeout(timeout);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

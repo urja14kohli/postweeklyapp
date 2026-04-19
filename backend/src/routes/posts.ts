@@ -24,10 +24,6 @@ const REWRITE_SYSTEM_PROMPT =
   `Structure: hook line, 2-4 short body lines, CTA, hashtags. ` +
   `No invented geography. No fluff.`;
 
-function countWords(text: string): string {
-  return `${text.split(/\s+/).filter(Boolean).length}`;
-}
-
 const CTA_POOL = [
   "Shop now",
   "Tap the link in bio",
@@ -44,7 +40,7 @@ posts.patch("/:postId", async (c) => {
   const post = await prisma.post.findFirst({
     where: {
       id: c.req.param("postId"),
-      batch: { brand: { userId: user.id } },
+      plan: { brand: { userId: user.id } },
     },
   });
   if (!post) return c.json({ error: { message: "Post not found", code: "NOT_FOUND" } }, 404);
@@ -71,16 +67,16 @@ posts.post("/:postId/rewrite", async (c) => {
   const post = await prisma.post.findFirst({
     where: {
       id: c.req.param("postId"),
-      batch: { brand: { userId: user.id } },
+      plan: { brand: { userId: user.id } },
     },
     include: {
       product: { include: { images: true } },
-      batch: { include: { brand: true } },
+      plan: { include: { brand: true } },
     },
   });
   if (!post) return c.json({ error: { message: "Post not found", code: "NOT_FOUND" } }, 404);
 
-  const brand = post.batch.brand;
+  const brand = post.plan.brand;
   const [hook] = getRandomHooks(1);
   const cta = brand.ctaPreference?.trim() || CTA_POOL[Math.floor(Math.random() * CTA_POOL.length)];
   const wordLimit = brand.captionLengthMode === "Short" ? 80 : 120;
@@ -138,7 +134,6 @@ Write only the caption.`;
 
     newCaption = await callModel(prompt);
 
-    // Word count hard cap
     const wc = newCaption.split(/\s+/).filter(Boolean).length;
     if (wc > wordLimit + 10) {
       console.warn(`Rewrite too long (${wc} words), compressing...`);
@@ -147,9 +142,10 @@ Write only the caption.`;
     }
 
     const productImageUrls = (post.product?.images || []).map((img: any) => img.url);
-    const referenceImage = productImageUrls.length > 0
-      ? productImageUrls[Math.floor(Math.random() * productImageUrls.length)]
-      : undefined;
+    const referenceImage =
+      productImageUrls.length > 0
+        ? productImageUrls[Math.floor(Math.random() * productImageUrls.length)]
+        : undefined;
 
     const newImageUrl = await generatePostImage(
       post.product?.name || "product",

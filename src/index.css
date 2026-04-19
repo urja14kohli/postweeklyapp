@@ -5,54 +5,52 @@
 @layer base {
   :root,
   .light {
-    --background: 0 0% 98%;
-    --foreground: 220 15% 12%;
+    --background: 0 0% 100%;
+    --foreground: 0 0% 9%;
     --card: 0 0% 100%;
-    --card-foreground: 220 15% 12%;
+    --card-foreground: 0 0% 9%;
     --popover: 0 0% 100%;
-    --popover-foreground: 220 15% 12%;
-    --primary: 12 80% 55%;
+    --popover-foreground: 0 0% 9%;
+    --primary: 14 90% 58%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 13% 93%;
-    --secondary-foreground: 220 15% 12%;
-    --muted: 220 13% 93%;
-    --muted-foreground: 215 12% 50%;
-    --accent: 174 55% 42%;
-    --accent-foreground: 0 0% 100%;
+    --secondary: 0 0% 96%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 45%;
+    --accent: 0 0% 96%;
+    --accent-foreground: 0 0% 9%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
     --success: 152 60% 40%;
     --warning: 38 90% 50%;
-    --border: 220 13% 88%;
-    --input: 220 13% 90%;
-    --ring: 12 80% 55%;
-    --sidebar: 220 14% 96%;
-    --radius: 0.75rem;
+    --border: 0 0% 90%;
+    --input: 0 0% 90%;
+    --ring: 14 90% 58%;
+    --radius: 0.625rem;
   }
 
   .dark {
-    --background: 220 15% 6%;
-    --foreground: 210 20% 98%;
-    --card: 220 13% 10%;
-    --card-foreground: 210 20% 98%;
-    --popover: 220 13% 10%;
-    --popover-foreground: 210 20% 98%;
-    --primary: 12 80% 62%;
+    --background: 0 0% 4%;
+    --foreground: 0 0% 98%;
+    --card: 0 0% 7%;
+    --card-foreground: 0 0% 98%;
+    --popover: 0 0% 7%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 14 90% 58%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 220 13% 14%;
-    --secondary-foreground: 210 20% 98%;
-    --muted: 220 13% 14%;
-    --muted-foreground: 215 16% 55%;
-    --accent: 174 60% 50%;
-    --accent-foreground: 210 20% 98%;
+    --secondary: 0 0% 12%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 0 0% 12%;
+    --muted-foreground: 0 0% 55%;
+    --accent: 0 0% 12%;
+    --accent-foreground: 0 0% 98%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
     --success: 152 60% 50%;
     --warning: 38 90% 55%;
-    --border: 220 13% 18%;
-    --input: 220 13% 14%;
-    --ring: 12 80% 62%;
-    --sidebar: 220 14% 8%;
+    --border: 0 0% 15%;
+    --input: 0 0% 12%;
+    --ring: 14 90% 58%;
   }
 }
 
@@ -61,84 +59,23 @@
     @apply border-border;
   }
 
-  .dark body {
-    @apply text-foreground antialiased;
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background-color: hsl(220, 15%, 6%);
-    background-image:
-      radial-gradient(ellipse 80% 60% at 50% 0%, hsla(12, 80%, 62%, 0.12) 0%, transparent 60%),
-      radial-gradient(ellipse 60% 50% at 90% 100%, hsla(174, 60%, 50%, 0.08) 0%, transparent 60%),
-      radial-gradient(ellipse 50% 40% at 10% 100%, hsla(12, 80%, 62%, 0.05) 0%, transparent 60%);
-    min-height: 100vh;
-  }
-
-  .light body,
-  :root:not(.dark) body {
-    @apply text-foreground antialiased;
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    background-color: hsl(0, 0%, 98%);
-    background-image:
-      radial-gradient(ellipse 80% 60% at 50% 0%, hsla(12, 80%, 62%, 0.05) 0%, transparent 60%),
-      radial-gradient(ellipse 60% 50% at 90% 100%, hsla(174, 60%, 50%, 0.03) 0%, transparent 60%);
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     min-height: 100vh;
   }
 }
 
 @layer utilities {
   .header-bg {
-    background-color: hsla(220, 15%, 6%, 0.8);
+    background-color: hsla(0, 0%, 100%, 0.8);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
-  .light .header-bg {
-    background-color: hsla(0, 0%, 100%, 0.85);
-  }
-
-  .glow-border {
-    box-shadow: 0 0 0 1px hsl(var(--border)),
-      0 0 20px -5px hsla(var(--primary), 0.15);
-  }
-
-  .light .glow-border {
-    box-shadow: 0 0 0 1px hsl(var(--border)),
-      0 1px 3px 0 hsla(var(--primary), 0.08);
-  }
-
-  .glow-border-teal {
-    box-shadow: 0 0 0 1px hsl(var(--border)),
-      0 0 30px -5px hsla(174, 60%, 50%, 0.15);
-  }
-
-  .light .glow-border-teal {
-    box-shadow: 0 0 0 1px hsl(var(--border)),
-      0 1px 3px 0 hsla(174, 60%, 50%, 0.1);
-  }
-
-  .gradient-border {
-    position: relative;
-  }
-
-  .gradient-border::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(
-      135deg,
-      hsla(174, 60%, 50%, 0.4),
-      hsla(var(--primary), 0.4)
-    );
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-    pointer-events: none;
-  }
-
-  .light .gradient-border::before {
-    background: linear-gradient(
-      135deg,
-      hsla(174, 60%, 50%, 0.25),
-      hsla(var(--primary), 0.25)
-    );
+  .dark .header-bg {
+    background-color: hsla(0, 0%, 4%, 0.8);
   }
 }
 
@@ -151,7 +88,7 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--muted));
+  background: hsl(var(--border));
   border-radius: 3px;
 }
 

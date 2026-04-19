@@ -29,7 +29,7 @@ export const auth = betterAuth({
             await transporter.sendMail({
               from: env.FROM_EMAIL,
               to: email,
-              subject: "Your PostWeekly verification code",
+              subject: "Your postweekly verification code",
               html: `<p>Your verification code is: <strong>${otp}</strong></p><p>This code expires in 10 minutes.</p>`,
             });
             console.log(`Email sent to ${email}`);
