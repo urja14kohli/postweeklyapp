@@ -2,14 +2,11 @@ import { Hono } from "hono";
 import { prisma } from "../db.js";
 import { auth } from "../auth.js";
 import { updatePostSchema, type PostCategory } from "../types.js";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { env } from "../env.js";
 import { getRandomHooks } from "../utils/hooks.js";
-import { grokChat, isGrokAvailable } from "../utils/grok.js";
+import { generateText } from "../utils/llm.js";
 import { generatePostImage } from "../utils/image-generation.js";
 
 const posts = new Hono();
-const genAI = new GoogleGenerativeAI(env.GOOGLE_API_KEY);
 
 async function getUser(c: any) {
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -117,19 +114,10 @@ Write only the caption.`;
     let newCaption: string;
 
     async function callModel(p: string): Promise<string> {
-      if (isGrokAvailable()) {
-        try {
-          return await grokChat([
-            { role: "system", content: REWRITE_SYSTEM_PROMPT },
-            { role: "user", content: p },
-          ]);
-        } catch {
-          // fall through to Gemini
-        }
-      }
-      const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-      const result = await model.generateContent(`${REWRITE_SYSTEM_PROMPT}\n\n${p}`);
-      return result.response.text().trim();
+      return generateText([
+        { role: "system", content: REWRITE_SYSTEM_PROMPT },
+        { role: "user", content: p },
+      ]);
     }
 
     newCaption = await callModel(prompt);

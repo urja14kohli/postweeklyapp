@@ -37,14 +37,22 @@ app.route("/api/instagram", instagram);
 
 app.get("/api/health", (c) => c.json({ data: { status: "ok" } }));
 
-console.log(`postweekly API running on port ${env.PORT} (HTTPS)`);
+const useHttp = env.USE_HTTP === "true";
 
-export default {
-  port: Number(env.PORT),
-  fetch: app.fetch,
-  idleTimeout: 120,
-  tls: {
-    key: Bun.file(import.meta.dir + "/../key.pem"),
-    cert: Bun.file(import.meta.dir + "/../cert.pem"),
-  },
-};
+console.log(`postweekly API running on port ${env.PORT} (${useHttp ? "HTTP" : "HTTPS"})`);
+
+export default useHttp
+  ? {
+      port: Number(env.PORT),
+      fetch: app.fetch,
+      idleTimeout: 120,
+    }
+  : {
+      port: Number(env.PORT),
+      fetch: app.fetch,
+      idleTimeout: 120,
+      tls: {
+        key: Bun.file(import.meta.dir + "/../key.pem"),
+        cert: Bun.file(import.meta.dir + "/../cert.pem"),
+      },
+    };

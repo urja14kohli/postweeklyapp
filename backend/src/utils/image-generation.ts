@@ -1,7 +1,7 @@
-import { env } from "../env.js";
-import { writeFileSync, readFileSync, mkdirSync, existsSync } from "fs";
+import { writeFileSync, mkdirSync, existsSync } from "fs";
 import { join } from "path";
 import type { PostCategory } from "../types.js";
+import { azureEditImage, azureGenerateImage, isAzureImageAvailable } from "./azure-openai.js";
 
 const UPLOAD_DIR = join(import.meta.dir, "../../../public/uploads");
 
@@ -33,21 +33,32 @@ function resolveImagePath(imageUrl: string): string {
   return join(UPLOAD_DIR, "..", imageUrl);
 }
 
-function readImageAsBase64(filePath: string): { data: string; mimeType: string } | null {
-  try {
-    if (!existsSync(filePath)) return null;
-    const buffer = readFileSync(filePath);
-    const ext = filePath.split(".").pop()?.toLowerCase() || "png";
-    const mimeType =
-      ext === "jpg" || ext === "jpeg"
-        ? "image/jpeg"
-        : ext === "webp"
-          ? "image/webp"
-          : "image/png";
-    return { data: buffer.toString("base64"), mimeType };
-  } catch {
-    return null;
+function readImageMimeType(filePath: string): string {
+  const ext = filePath.split(".").pop()?.toLowerCase() || "png";
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "webp") return "image/webp";
+  return "image/png";
+}
+
+function buildPrompt(
+  productName: string,
+  productDescription: string,
+  category: PostCategory,
+  brandTone: string,
+  withReference: boolean
+): string {
+  const base = `${CATEGORY_STYLE[category]}
+
+Product name: "${productName}" — ${productDescription || "a premium product"}.
+Brand tone: ${brandTone}.`;
+
+  if (withReference) {
+    return `${base}
+
+CRITICAL: The product in the generated image MUST be the EXACT same product shown in the reference photo — same packaging, same colors, same logo, same shape. Do NOT change the product itself. Only change the background, setting, lighting, and styling around it. Create a square format Instagram marketing photo. No text overlays.`;
   }
+
+  return `${base} Square format Instagram post, photorealistic, no text overlays.`;
 }
 
 export async function generatePostImage(
@@ -59,133 +70,21 @@ export async function generatePostImage(
 ): Promise<string | null> {
   ensureUploadDir();
 
+  if (!isAzureImageAvailable()) {
+    console.warn("Azure image generation not configured — skipping image");
+    return null;
+  }
+
   if (productImageUrl) {
-    const result = await generateWithProductReference(
-      productName,
-      productDescription,
-      category,
-      brandTone,
-      productImageUrl
-    );
+    const filePath = resolveImagePath(productImageUrl);
+    const mimeType = readImageMimeType(filePath);
+    const prompt = buildPrompt(productName, productDescription, category, brandTone, true);
+    const result = await azureEditImage(prompt, filePath, mimeType);
     if (result) return result;
   }
 
-  return generateFromText(productName, productDescription, category, brandTone);
-}
-
-async function generateWithProductReference(
-  productName: string,
-  productDescription: string,
-  category: PostCategory,
-  brandTone: string,
-  productImageUrl: string
-): Promise<string | null> {
-  try {
-    const filePath = resolveImagePath(productImageUrl);
-    const imageData = readImageAsBase64(filePath);
-    if (!imageData) {
-      console.warn("Could not read product image:", filePath);
-      return null;
-    }
-
-    const prompt = `${CATEGORY_STYLE[category]}
-
-Product name: "${productName}" — ${productDescription || "a premium product"}.
-Brand tone: ${brandTone}.
-
-CRITICAL: The product in the generated image MUST be the EXACT same product shown in the reference photo — same packaging, same colors, same logo, same shape. Do NOT change the product itself. Only change the background, setting, lighting, and styling around it. Create a square format Instagram marketing photo. No text overlays.`;
-
-    const result = await callNanoBanana(prompt, imageData);
-    if (result) {
-      console.log(`Generated image (Nano Banana Pro, product ref): ${result}`);
-      return result;
-    }
-
-    return null;
-  } catch (error) {
-    console.error("Product reference image generation error:", error);
-    return null;
-  }
-}
-
-async function callNanoBanana(
-  prompt: string,
-  referenceImage?: { data: string; mimeType: string }
-): Promise<string | null> {
-  try {
-    const parts: any[] = [];
-
-    if (referenceImage) {
-      parts.push({
-        inlineData: {
-          mimeType: referenceImage.mimeType,
-          data: referenceImage.data,
-        },
-      });
-    }
-
-    parts.push({ text: prompt });
-
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image-preview:generateContent?key=${env.GOOGLE_API_KEY}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts }],
-          generationConfig: {
-            responseModalities: ["IMAGE", "TEXT"],
-            temperature: 0.8,
-          },
-        }),
-      }
-    );
-
-    if (!res.ok) {
-      const errText = await res.text();
-      console.error("Nano Banana Pro error:", res.status, errText.slice(0, 300));
-      return null;
-    }
-
-    const data = await res.json() as any;
-
-    for (const candidate of data.candidates || []) {
-      for (const part of candidate.content?.parts || []) {
-        if (part.inlineData?.data) {
-          const mimeType = part.inlineData.mimeType || "image/png";
-          const ext = mimeType.includes("jpeg") ? "jpg" : "png";
-          const filename = `gen-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-
-          const buffer = Buffer.from(part.inlineData.data, "base64");
-          writeFileSync(join(UPLOAD_DIR, filename), buffer);
-
-          return `/uploads/${filename}`;
-        }
-      }
-    }
-
-    console.warn("Nano Banana Pro returned no image data");
-    return null;
-  } catch (error) {
-    console.error("Nano Banana Pro error:", error);
-    return null;
-  }
-}
-
-async function generateFromText(
-  productName: string,
-  productDescription: string,
-  category: PostCategory,
-  brandTone: string
-): Promise<string | null> {
-  const prompt = `${CATEGORY_STYLE[category]}. Product: "${productName}" — ${productDescription || "a premium product"}. Brand tone: ${brandTone}. Square format Instagram post, photorealistic, no text overlays.`;
-
-  const result = await callNanoBanana(prompt);
-  if (result) {
-    console.log(`Generated image (Nano Banana Pro, text-only): ${result}`);
-    return result;
-  }
-  return null;
+  const prompt = buildPrompt(productName, productDescription, category, brandTone, false);
+  return azureGenerateImage(prompt);
 }
 
 export function saveUploadedFile(buffer: Buffer, filename: string): string {

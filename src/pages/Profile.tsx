@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { Globe, Loader2, Check, Instagram, CheckCircle, ChevronRight, Pencil } from "lucide-react";
+import { Globe, Loader2, Check, Instagram, CheckCircle, ChevronRight, Pencil, LogOut } from "lucide-react";
+import { signOut, useAuthState } from "@/lib/auth-client";
 import { useActiveBrand, useUpdateBrand, useIngestWebsite, useDashboardStats } from "@/hooks/use-brand-data";
 import { useSocialStatus, useConnectInstagram, useDisconnectSocial } from "@/hooks/useInstagramConnection";
 import { cn } from "@/lib/utils";
@@ -26,7 +27,9 @@ const CTA_OPTIONS = [
 ];
 
 export default function Profile() {
+  const { user } = useAuthState();
   const { brand, isLoading } = useActiveBrand();
+  const [signingOut, setSigningOut] = useState(false);
   const updateBrand = useUpdateBrand(brand?.id);
   const ingestWebsite = useIngestWebsite(brand?.id);
   const stats = useDashboardStats(brand?.id);
@@ -63,6 +66,16 @@ export default function Profile() {
   async function saveSection() {
     await updateBrand.mutateAsync(form);
     setEditSection(null);
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      await signOut();
+      window.location.href = "/login";
+    } catch {
+      setSigningOut(false);
+    }
   }
 
   if (isLoading || !brand) return null;
@@ -378,6 +391,22 @@ export default function Profile() {
             </div>
           )}
         </SectionCard>
+
+        <div className="rounded-2xl border border-border/60 bg-card p-5">
+          <p className="text-[13px] font-semibold mb-1">Account</p>
+          {user?.email && (
+            <p className="text-[12px] text-muted-foreground mb-4">{user.email}</p>
+          )}
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={signingOut}
+            className="flex items-center gap-2 rounded-xl border border-border/60 px-4 py-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-secondary/40 hover:text-foreground disabled:opacity-50"
+          >
+            <LogOut className="h-4 w-4" />
+            {signingOut ? "Signing out..." : "Sign out"}
+          </button>
+        </div>
       </div>
     </div>
   );

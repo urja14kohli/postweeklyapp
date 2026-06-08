@@ -14,15 +14,13 @@ export default defineConfig({
     allowedHosts: true,
     proxy: {
       "/api": {
-        target: "https://localhost:3000",
+        target: "http://localhost:3000",
         changeOrigin: true,
         timeout: 120000,
-        secure: false,
       },
       "/uploads": {
-        target: "https://localhost:3000",
+        target: "http://localhost:3000",
         changeOrigin: true,
-        secure: false,
       },
     },
   },

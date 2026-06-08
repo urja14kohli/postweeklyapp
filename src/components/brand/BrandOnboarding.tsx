@@ -10,6 +10,7 @@ import {
   type GeneratePlanInput,
 } from "@/hooks/use-brand-data";
 import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 const TOTAL_STEPS = 4;
 
@@ -158,24 +159,43 @@ export default function BrandOnboarding({ brand, onComplete }: BrandOnboardingPr
   }
 
   async function finish() {
+    const productName = form.productName.trim();
+    const productDescription = form.productDescription.trim();
+
+    if (!productName) {
+      toast.error("Add a product name", {
+        description: "Go back to step 3 and enter what you're selling.",
+      });
+      setStep(2);
+      return;
+    }
+    if (productName.length > 100) {
+      toast.error("Product name is too long", { description: "Keep it under 100 characters." });
+      setStep(2);
+      return;
+    }
+    if (productDescription.length > 500) {
+      toast.error("Description is too long", { description: "Keep it under 500 characters." });
+      setStep(2);
+      return;
+    }
+
     setFinishing(true);
 
     try {
-      // 1. Save brand preferences
+      // 1. Save brand preferences (don't mark onboarding done until everything succeeds)
       setFinishPhase("Saving your preferences...");
       await updateBrand.mutateAsync({
         brandVibe: form.brandVibe || undefined,
         captionLanguage: form.captionLanguage || undefined,
         websiteUrl: form.websiteUrl || undefined,
-        onboardingCompletedAt: new Date().toISOString(),
-        onboardingComplete: true,
       });
 
       // 2. Create product
       setFinishPhase("Setting up your product...");
       const product = await createProduct.mutateAsync({
-        name: form.productName,
-        description: form.productDescription || undefined,
+        name: productName,
+        description: productDescription || undefined,
       });
 
       // 3. Upload product images
@@ -202,7 +222,13 @@ export default function BrandOnboarding({ brand, onComplete }: BrandOnboardingPr
         weeks: 1,
       });
 
-      // 5. Done — navigate to plan
+      // 5. Mark onboarding complete only after product + plan are created
+      await updateBrand.mutateAsync({
+        onboardingCompletedAt: new Date().toISOString(),
+        onboardingComplete: true,
+      });
+
+      // 6. Done — navigate to plan
       setFinishPhase("Your week is ready");
       await qc.invalidateQueries({ queryKey: ["brands"] });
       await qc.invalidateQueries({ queryKey: ["plan"] });
@@ -215,6 +241,8 @@ export default function BrandOnboarding({ brand, onComplete }: BrandOnboardingPr
       }, 1200);
     } catch (err) {
       console.error("Onboarding finish error:", err);
+      const message = err instanceof Error ? err.message : "Something went wrong";
+      toast.error("Couldn't finish setup", { description: message });
       setFinishing(false);
       setFinishPhase("");
     }
@@ -224,7 +252,7 @@ export default function BrandOnboarding({ brand, onComplete }: BrandOnboardingPr
     !!form.brandVibe,
     true, // brand context step is optional
     !!form.productName.trim(),
-    true, // frequency has defaults
+    !!form.productName.trim(), // re-check product name on the final step
   ][step] ?? true;
 
   const isFinalStep = step === TOTAL_STEPS - 1;
@@ -497,6 +525,7 @@ function StepProduct({
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
           placeholder="e.g., Rose Gold Serum"
+          maxLength={100}
           autoFocus
           className="w-full rounded-xl border-2 border-border/60 bg-white px-4 py-3 text-[14px] text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-foreground/20 transition-colors"
         />
@@ -510,6 +539,7 @@ function StepProduct({
           value={description}
           onChange={(e) => onDescChange(e.target.value)}
           placeholder="What makes this product special?"
+          maxLength={500}
           rows={2}
           className="w-full rounded-xl border-2 border-border/60 bg-white px-4 py-3 text-[14px] text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:border-foreground/20 transition-colors resize-none"
         />

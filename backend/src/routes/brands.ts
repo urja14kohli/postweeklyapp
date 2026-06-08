@@ -2,11 +2,9 @@ import { Hono } from "hono";
 import { prisma } from "../db.js";
 import { auth } from "../auth.js";
 import { createBrandSchema, updateBrandSchema, ingestWebsiteSchema } from "../types.js";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { env } from "../env.js";
+import { generateText } from "../utils/llm.js";
 
 const brands = new Hono();
-const genAI = new GoogleGenerativeAI(env.GOOGLE_API_KEY);
 
 async function getUser(c: any) {
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -164,9 +162,9 @@ Use this exact schema:
 Website text:
 ${visibleText}`;
 
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-    const result = await model.generateContent(extractionPrompt);
-    const raw = result.response.text().trim();
+    const raw = await generateText([
+      { role: "user", content: extractionPrompt },
+    ]);
 
     // Parse JSON — strip code fences if model wraps anyway
     const jsonStr = raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();

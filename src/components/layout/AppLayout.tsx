@@ -1,7 +1,8 @@
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, CalendarDays, Package, User, ChevronLeft } from "lucide-react";
+import { LayoutDashboard, CalendarDays, Package, User, ChevronLeft, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useActiveBrand } from "@/hooks/use-brand-data";
+import { signOut, useAuthState } from "@/lib/auth-client";
 import { useEffect, useState, useRef } from "react";
 import BrandOnboarding from "@/components/brand/BrandOnboarding";
 
@@ -16,6 +17,8 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { brand, isLoading } = useActiveBrand();
+  const { user } = useAuthState();
+  const [signingOut, setSigningOut] = useState(false);
 
   const [showOnboarding, setShowOnboarding] = useState(false);
   const onboardingChecked = useRef(false);
@@ -26,7 +29,10 @@ export default function AppLayout() {
     }
     if (!isLoading && brand && !onboardingChecked.current) {
       onboardingChecked.current = true;
-      if (!brand.onboardingCompletedAt) {
+      const onboardingIncomplete =
+        !brand.onboardingCompletedAt ||
+        (brand.products.length === 0 && (brand._count?.plans ?? 0) === 0);
+      if (onboardingIncomplete) {
         setShowOnboarding(true);
       }
     }
@@ -41,6 +47,16 @@ export default function AppLayout() {
   }
 
   const showBackButton = location.pathname !== "/dashboard";
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      await signOut();
+      window.location.href = "/login";
+    } catch {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -82,17 +98,26 @@ export default function AppLayout() {
           </div>
         </nav>
 
-        {/* Brand info at bottom */}
-        <div className="border-t border-border/60 px-4 py-4">
+        {/* Brand + account at bottom */}
+        <div className="border-t border-border/60 px-4 py-4 space-y-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-[12px] font-bold text-primary">
               {brand.name.charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
               <p className="text-[12px] font-medium text-foreground truncate">{brand.name}</p>
-              <p className="text-[10px] text-muted-foreground">{brand.brandVibe || "Brand"}</p>
+              <p className="text-[10px] text-muted-foreground truncate">{user?.email || brand.brandVibe || "Brand"}</p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={signingOut}
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground disabled:opacity-50"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            {signingOut ? "Signing out..." : "Sign out"}
+          </button>
         </div>
       </aside>
 

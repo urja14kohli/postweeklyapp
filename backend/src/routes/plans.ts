@@ -1,8 +1,6 @@
 import { Hono } from "hono";
 import { prisma } from "../db.js";
 import { auth } from "../auth.js";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { env } from "../env.js";
 import {
   generatePlanSchema,
   POST_CATEGORIES,
@@ -13,11 +11,10 @@ import {
   type Goal,
 } from "../types.js";
 import { getRandomHooks } from "../utils/hooks.js";
-import { grokChat, isGrokAvailable } from "../utils/grok.js";
+import { generateText } from "../utils/llm.js";
 import { generatePostImage } from "../utils/image-generation.js";
 
 const plans = new Hono();
-const genAI = new GoogleGenerativeAI(env.GOOGLE_API_KEY);
 
 async function getUser(c: any) {
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -237,20 +234,11 @@ async function generateCaption(
   const wordLimit = brand.captionLengthMode === "Short" ? 80 : 120;
 
   async function callModel(userPrompt: string): Promise<string> {
-    if (isGrokAvailable()) {
-      try {
-        return await grokChat([
-          { role: "system", content: CAPTION_SYSTEM_PROMPT },
-          { role: "user", content: userPrompt },
-        ]);
-      } catch (err) {
-        console.warn("Grok failed, falling back to Gemini:", err);
-      }
-    }
     try {
-      const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-      const result = await model.generateContent(`${CAPTION_SYSTEM_PROMPT}\n\n${userPrompt}`);
-      return result.response.text().trim();
+      return await generateText([
+        { role: "system", content: CAPTION_SYSTEM_PROMPT },
+        { role: "user", content: userPrompt },
+      ]);
     } catch (error) {
       console.error("Caption generation error:", error);
       return `Discover ${productName}. ${pickCTA(brand.ctaPreference)} #${productName.replace(/\s+/g, "")}`;

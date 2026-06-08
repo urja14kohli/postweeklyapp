@@ -41,7 +41,8 @@ products.post("/:brandId", async (c) => {
   const body = await c.req.json();
   const parsed = createProductSchema.safeParse(body);
   if (!parsed.success) {
-    return c.json({ error: { message: "Invalid input", code: "VALIDATION_ERROR" } }, 400);
+    const message = parsed.error.issues[0]?.message || "Invalid input";
+    return c.json({ error: { message, code: "VALIDATION_ERROR" } }, 400);
   }
 
   const product = await prisma.product.create({
@@ -67,7 +68,8 @@ products.patch("/:brandId/:productId", async (c) => {
   const body = await c.req.json();
   const parsed = updateProductSchema.safeParse(body);
   if (!parsed.success) {
-    return c.json({ error: { message: "Invalid input", code: "VALIDATION_ERROR" } }, 400);
+    const message = parsed.error.issues[0]?.message || "Invalid input";
+    return c.json({ error: { message, code: "VALIDATION_ERROR" } }, 400);
   }
 
   const updated = await prisma.product.update({
