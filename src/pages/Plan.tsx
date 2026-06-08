@@ -20,6 +20,8 @@ import {
   formatPlanProgressSubtitle,
   getBatchLabel,
 } from "@/utils/plan-progress";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 export default function PlanPage() {
   const navigate = useNavigate();
@@ -27,8 +29,10 @@ export default function PlanPage() {
   const { data: products } = useProducts(brand?.id);
   const {
     activePlan,
+    latestPlan,
     isLoading: planLoading,
     canMakeMorePosts,
+    isActiveComplete,
     hasDraftsOnlyBatch,
   } = useActiveBatch(brand?.id);
   const generatePlan = useGeneratePlan(brand?.id);
@@ -66,7 +70,20 @@ export default function PlanPage() {
     setShowConfig(true);
   };
 
+  const progress = activePlan ? getPlanProgressSummary(activePlan) : null;
+
+  const showMakeMoreButton =
+    activePlan !== null && latestPlan !== null && activePlan.id === latestPlan.id;
+
   const handleMakeMorePosts = () => {
+    if (!progress || !isActiveComplete) {
+      if (progress) {
+        toast.message(
+          `Queue all ${progress.filledSlots}/${progress.totalSlots} posts of your week first`
+        );
+      }
+      return;
+    }
     generateNextBatch.mutate();
   };
 
@@ -78,7 +95,6 @@ export default function PlanPage() {
   const hasPlan = !!activePlan;
   const sortedPosts = activePlan ? sortPostsBySchedule(activePlan.posts) : [];
   const brandInitial = brand.name.charAt(0).toUpperCase();
-  const progress = activePlan ? getPlanProgressSummary(activePlan) : null;
   const progressSubtitle = progress ? formatPlanProgressSubtitle(progress) : "";
   const batchTitle = activePlan ? getBatchLabel(activePlan.startDate) : "This week";
 
@@ -159,13 +175,18 @@ export default function PlanPage() {
               Remake week
             </button>
           )}
-          {canMakeMorePosts && (
+          {showMakeMoreButton && (
             <button
               onClick={handleMakeMorePosts}
-              disabled={generateNextBatch.isPending}
-              className="flex items-center gap-1.5 rounded-xl bg-foreground px-3.5 py-2 text-[12px] font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-40"
+              disabled={generateNextBatch.isPending && canMakeMorePosts}
+              className={cn(
+                "flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12px] font-medium transition-all",
+                canMakeMorePosts
+                  ? "bg-foreground text-background hover:bg-foreground/90 disabled:opacity-40"
+                  : "border border-border/60 text-muted-foreground opacity-40 hover:opacity-55"
+              )}
             >
-              {generateNextBatch.isPending ? (
+              {generateNextBatch.isPending && canMakeMorePosts ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
               ) : (
                 <Sparkles className="h-3 w-3" />
