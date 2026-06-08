@@ -2,15 +2,6 @@ import { Heart, MessageCircle, Send, Bookmark, Check, ExternalLink } from "lucid
 import type { Post } from "@/hooks/use-brand-data";
 import { cn } from "@/lib/utils";
 
-const CATEGORY_LABELS: Record<string, string> = {
-  product: "Product",
-  lifestyle: "Lifestyle",
-  feature: "Feature",
-  social_proof: "Social Proof",
-  brand_story: "Brand Story",
-  offer: "Offer",
-};
-
 interface PostPreviewProps {
   post: Post;
   brandName: string;
@@ -89,9 +80,6 @@ export default function PostPreview({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="rounded-full bg-secondary px-2 py-0.5 text-[9px] font-medium text-muted-foreground uppercase tracking-wider">
-            {CATEGORY_LABELS[post.category] || post.category}
-          </span>
           {scheduled && (
             <span className="flex items-center gap-0.5 rounded-full bg-blue-50 px-2 py-0.5 text-[9px] font-medium text-blue-700">
               <Check className="h-2.5 w-2.5" /> In queue
