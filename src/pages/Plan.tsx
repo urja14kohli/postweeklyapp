@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Package, Plus, Loader2, ArrowLeft, RotateCcw, Sparkles } from "lucide-react";
+import { Package, Plus, Loader2, ArrowLeft, RotateCcw, CalendarPlus } from "lucide-react";
 import {
   useActiveBrand,
   useProducts,
@@ -189,7 +189,7 @@ export default function PlanPage() {
               {generateNextBatch.isPending && canMakeMorePosts ? (
                 <Loader2 className="h-3 w-3 animate-spin" />
               ) : (
-                <Sparkles className="h-3 w-3" />
+                <CalendarPlus className="h-3 w-3" />
               )}
               Make more posts
             </button>
