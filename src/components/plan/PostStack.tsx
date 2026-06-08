@@ -6,6 +6,9 @@ import PostActionDock from "./PostActionDock";
 import { cn } from "@/lib/utils";
 
 const HINT_KEY = "postweekly_review_hint_seen";
+const WHEEL_THRESHOLD = 140;
+const WHEEL_COOLDOWN_MS = 650;
+const WHEEL_IDLE_RESET_MS = 180;
 
 interface PostStackProps {
   posts: Post[];
@@ -25,7 +28,9 @@ export default function PostStack({
   brandId,
 }: PostStackProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const wheelTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wheelAccumulator = useRef(0);
+  const lastNavigateAt = useRef(0);
+  const wheelIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showHint = !localStorage.getItem(HINT_KEY);
   const previewProps = {
     brandName,
@@ -61,20 +66,48 @@ export default function PostStack({
     const el = containerRef.current;
     if (!el) return;
 
-    function handleWheel(e: WheelEvent) {
-      e.preventDefault();
-      if (wheelTimeout.current) return;
-      wheelTimeout.current = setTimeout(() => {
-        wheelTimeout.current = null;
-      }, 200);
+    function normalizeWheelDelta(e: WheelEvent): number {
+      if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) return e.deltaY * 16;
+      if (e.deltaMode === WheelEvent.DOM_DELTA_PAGE) return e.deltaY * window.innerHeight;
+      return e.deltaY;
+    }
 
-      if (e.deltaY > 0) goNext();
-      else if (e.deltaY < 0) goPrev();
-      localStorage.setItem(HINT_KEY, "1");
+    function handleWheel(e: WheelEvent) {
+      const delta = normalizeWheelDelta(e);
+      wheelAccumulator.current += delta;
+
+      if (wheelIdleTimer.current) clearTimeout(wheelIdleTimer.current);
+      wheelIdleTimer.current = setTimeout(() => {
+        wheelAccumulator.current = 0;
+        wheelIdleTimer.current = null;
+      }, WHEEL_IDLE_RESET_MS);
+
+      const now = Date.now();
+      if (now - lastNavigateAt.current < WHEEL_COOLDOWN_MS) {
+        if (Math.abs(wheelAccumulator.current) > 20) e.preventDefault();
+        return;
+      }
+
+      if (wheelAccumulator.current >= WHEEL_THRESHOLD) {
+        e.preventDefault();
+        goNext();
+        wheelAccumulator.current = 0;
+        lastNavigateAt.current = now;
+        localStorage.setItem(HINT_KEY, "1");
+      } else if (wheelAccumulator.current <= -WHEEL_THRESHOLD) {
+        e.preventDefault();
+        goPrev();
+        wheelAccumulator.current = 0;
+        lastNavigateAt.current = now;
+        localStorage.setItem(HINT_KEY, "1");
+      }
     }
 
     el.addEventListener("wheel", handleWheel, { passive: false });
-    return () => el.removeEventListener("wheel", handleWheel);
+    return () => {
+      el.removeEventListener("wheel", handleWheel);
+      if (wheelIdleTimer.current) clearTimeout(wheelIdleTimer.current);
+    };
   }, [goNext, goPrev]);
 
   const activePost = posts[activeIndex];
