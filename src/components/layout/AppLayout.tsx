@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, CalendarDays, Package, User, ChevronLeft, LogOut } from "lucide-react";
+import { LayoutDashboard, CalendarDays, LayoutGrid, Package, User, ChevronLeft, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useActiveBrand } from "@/hooks/use-brand-data";
 import { signOut, useAuthState } from "@/lib/auth-client";
@@ -9,6 +9,7 @@ import BrandOnboarding from "@/components/brand/BrandOnboarding";
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/plan", label: "Plan", icon: CalendarDays },
+  { to: "/schedule", label: "Schedule", icon: LayoutGrid },
   { to: "/products", label: "Products", icon: Package },
   { to: "/profile", label: "Profile", icon: User },
 ];

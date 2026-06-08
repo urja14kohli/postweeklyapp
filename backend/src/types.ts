@@ -24,6 +24,8 @@ export const createBrandSchema = z.object({
   keywordsToWeave: z.string().max(500).optional(),
   doNotSayList: z.string().max(500).optional(),
   onboardingCompletedAt: z.string().datetime().optional().nullable(),
+  postingFrequency: z.enum(["3_per_week", "5_per_week", "daily", "twice_daily"]).optional(),
+  postingGoal: z.enum(["stay_consistent", "launch_product", "increase_sales", "build_brand"]).optional(),
 });
 
 export const updateBrandSchema = createBrandSchema.partial();
@@ -101,6 +103,11 @@ export const generatePlanSchema = z.object({
   goal: z.enum(GOALS).optional(),
   focusProductId: z.string().optional(),
   weeks: z.union([z.literal(1), z.literal(2)]).default(1),
+  weekOffset: z.union([z.literal(0), z.literal(1)]).default(0),
+});
+
+export const regeneratePostSchema = z.object({
+  mode: z.enum(["caption", "image", "both"]).default("both"),
 });
 
 export type GeneratePlanInput = z.infer<typeof generatePlanSchema>;

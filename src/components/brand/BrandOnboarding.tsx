@@ -222,10 +222,12 @@ export default function BrandOnboarding({ brand, onComplete }: BrandOnboardingPr
         weeks: 1,
       });
 
-      // 5. Mark onboarding complete only after product + plan are created
+      // 5. Mark onboarding complete and save posting cadence
       await updateBrand.mutateAsync({
         onboardingCompletedAt: new Date().toISOString(),
         onboardingComplete: true,
+        postingFrequency: form.frequency,
+        postingGoal: form.goal,
       });
 
       // 6. Done — navigate to plan

@@ -27,10 +27,15 @@ export interface Post {
   category: string;
   status: string;
   hook: string | null;
+  queuedAt: string | null;
+  publishedAt: string | null;
+  igMediaId: string | null;
+  instagramPermalink: string | null;
   planId: string;
   productId: string | null;
   product?: Product;
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface Plan {
@@ -76,6 +81,8 @@ export interface Brand {
   keywordsToWeave: string | null;
   doNotSayList: string | null;
   onboardingCompletedAt: string | null;
+  postingFrequency: string;
+  postingGoal: string | null;
 }
 
 export interface WebsiteIngestionResult {
@@ -205,6 +212,7 @@ export interface GeneratePlanInput {
   goal?: "stay_consistent" | "launch_product" | "increase_sales" | "build_brand";
   focusProductId?: string;
   weeks: 1 | 2;
+  weekOffset?: 0 | 1;
 }
 
 export function useCurrentPlan(brandId: string | undefined) {
@@ -232,6 +240,19 @@ export function useGeneratePlan(brandId: string | undefined) {
       qc.invalidateQueries({ queryKey: ["plan"] });
       qc.invalidateQueries({ queryKey: ["plans"] });
       toast.success("Plan created", { description: "Your content is ready for review." });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useGenerateNextBatch(brandId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<Plan>(`/api/plans/${brandId}/generate-next-batch`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["plan"] });
+      qc.invalidateQueries({ queryKey: ["plans"] });
+      toast.success("New batch ready", { description: "Your next posts are ready for review." });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -265,17 +286,36 @@ export function useUpdatePost() {
   });
 }
 
-export function useRewritePost() {
+export type RegenerateMode = "caption" | "image" | "both";
+
+export function useRegeneratePost() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (postId: string) => api.post<Post>(`/api/posts/${postId}/rewrite`),
-    onSuccess: () => {
+    mutationFn: ({ postId, mode }: { postId: string; mode: RegenerateMode }) =>
+      api.post<Post>(`/api/posts/${postId}/rewrite`, { mode }),
+    onSuccess: (_data, { mode }) => {
       qc.invalidateQueries({ queryKey: ["plan"] });
       qc.invalidateQueries({ queryKey: ["plans"] });
-      toast.success("Caption rewritten");
+      const label =
+        mode === "caption" ? "Caption recreated" :
+        mode === "image" ? "Image recreated" :
+        "Post recreated";
+      toast.success(label);
     },
     onError: (e: Error) => toast.error(e.message),
   });
+}
+
+/** @deprecated Use useRegeneratePost */
+export function useRewritePost() {
+  const regenerate = useRegeneratePost();
+  return {
+    ...regenerate,
+    mutate: (postId: string, options?: Parameters<typeof regenerate.mutate>[1]) =>
+      regenerate.mutate({ postId, mode: "both" }, options),
+    mutateAsync: (postId: string) =>
+      regenerate.mutateAsync({ postId, mode: "both" }),
+  };
 }
 
 // ─── Dashboard stats ────────────────────────────────────────────────────────

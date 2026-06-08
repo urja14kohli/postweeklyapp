@@ -99,6 +99,10 @@ model Brand {
   doNotSayList          String?   // JSON array e.g. '["luxury","Paris"]'
   onboardingCompletedAt DateTime? // null = show onboarding; set on finish
 
+  // Posting cadence (set at onboarding, drives all future batches)
+  postingFrequency String  @default("5_per_week")
+  postingGoal      String?
+
   user                user                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   products            Product[]
   plans               Plan[]
@@ -152,12 +156,16 @@ model Post {
   caption     String
   imageUrl    String?
   category    String
-  status      String   @default("draft")
-  hook        String?
-  planId      String
-  productId   String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  status             String    @default("draft")
+  hook               String?
+  queuedAt           DateTime?
+  publishedAt        DateTime?
+  igMediaId          String?
+  instagramPermalink String?
+  planId             String
+  productId          String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   plan    Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
@@ -168,6 +176,7 @@ model InstagramConnection {
   accessToken      String
   igUserId         String
   username         String?
+  profilePictureUrl String?
   fbPageId         String?
   fbPageToken      String?
   fbUserId         String?

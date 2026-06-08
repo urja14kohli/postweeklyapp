@@ -6,6 +6,8 @@ interface SocialStatus {
   instagram: {
     connected: boolean;
     username: string | null;
+    profilePictureUrl: string | null;
+    displayName: string | null;
   };
   facebook: {
     connected: boolean;
@@ -19,6 +21,7 @@ export function useSocialStatus(brandId: string | undefined) {
     queryKey: ["social", "status", brandId],
     queryFn: () => api.get<SocialStatus>(`/api/instagram/status/${brandId}`),
     enabled: !!brandId,
+    staleTime: 2 * 60 * 1000,
   });
 }
 
@@ -68,6 +71,20 @@ export function useInstagramInsights(brandId: string | undefined) {
     queryFn: () => api.get<IgInsightsData>(`/api/instagram/insights/${brandId}`),
     enabled: !!brandId,
     staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function usePublishPost() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (postId: string) =>
+      api.post<{ igMediaId: string }>(`/api/instagram/publish/${postId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["plan"] });
+      qc.invalidateQueries({ queryKey: ["plans"] });
+      toast.success("Posted to Instagram");
+    },
+    onError: (e: Error) => toast.error(e.message || "Failed to post"),
   });
 }
 

@@ -6,6 +6,7 @@ import Index from "./pages/Index";
 import Dashboard from "./pages/Dashboard";
 import Products from "./pages/Products";
 import PlanPage from "./pages/Plan";
+import SchedulePage from "./pages/Schedule";
 import Profile from "./pages/Profile";
 import AppLayout from "./components/layout/AppLayout";
 
@@ -67,6 +68,7 @@ export default function App() {
       >
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/plan" element={<PlanPage />} />
+        <Route path="/schedule" element={<SchedulePage />} />
         <Route path="/products" element={<Products />} />
         <Route path="/profile" element={<Profile />} />
       </Route>

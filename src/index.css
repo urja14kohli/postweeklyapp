@@ -27,6 +27,11 @@
     --input: 0 0% 90%;
     --ring: 14 90% 58%;
     --radius: 0.625rem;
+    --instagram-ring-from: #f09433;
+    --instagram-ring-via: #e6683c;
+    --instagram-ring-mid: #dc2743;
+    --instagram-ring-to: #cc2366;
+    --instagram-ring-end: #bc1888;
   }
 
   .dark {

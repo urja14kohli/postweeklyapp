@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { prisma } from "../db.js";
 import { auth } from "../auth.js";
 import { env } from "../env.js";
+import { sanitizeCaption } from "../utils/caption.js";
+import { toAbsoluteAssetUrl } from "../utils/public-url.js";
 
 const instagram = new Hono();
 
@@ -13,6 +15,24 @@ async function getUser(c: any) {
 
 function getAccessToken(igConn: { accessToken: string; fbPageToken: string | null }) {
   return igConn.accessToken;
+}
+
+async function fetchIgProfile(accessToken: string) {
+  const res = await fetch(
+    `https://graph.instagram.com/me?fields=username,name,profile_picture_url&access_token=${accessToken}`
+  );
+  const data = (await res.json()) as {
+    username?: string;
+    name?: string;
+    profile_picture_url?: string;
+    error?: { message: string };
+  };
+  if (data.error || !data.username) return null;
+  return {
+    username: data.username,
+    name: data.name || null,
+    profilePictureUrl: data.profile_picture_url || null,
+  };
 }
 
 // ── Auth URL (Instagram Login — direct IG OAuth) ──────────────────────
@@ -109,6 +129,7 @@ instagram.get("/callback", async (c) => {
 
     const finalUserId = String(me.user_id || me.id || igUserId);
     const username = me.username || null;
+    const profilePictureUrl = me.profile_picture_url || null;
 
     if (!finalUserId) {
       console.error("[IG Callback] Could not determine user ID");
@@ -122,6 +143,7 @@ instagram.get("/callback", async (c) => {
         accessToken,
         igUserId: finalUserId,
         username,
+        profilePictureUrl,
         fbPageId: null,
         fbPageToken: accessToken,
         fbUserId: null,
@@ -130,6 +152,7 @@ instagram.get("/callback", async (c) => {
         accessToken,
         igUserId: finalUserId,
         username,
+        profilePictureUrl,
         fbPageId: null,
         fbPageToken: accessToken,
         fbUserId: null,
@@ -155,11 +178,44 @@ instagram.get("/status/:brandId", async (c) => {
     where: { brandId: c.req.param("brandId"), brand: { userId: user.id } },
   });
 
+  let username = igConn?.username || null;
+  let profilePictureUrl = igConn?.profilePictureUrl || null;
+  let displayName = igConn?.username || null;
+
+  if (igConn) {
+    try {
+      const live = await fetchIgProfile(getAccessToken(igConn));
+      if (live) {
+        username = live.username;
+        profilePictureUrl = live.profilePictureUrl;
+        displayName = live.name || live.username;
+
+        const needsUpdate =
+          live.username !== igConn.username ||
+          live.profilePictureUrl !== igConn.profilePictureUrl;
+
+        if (needsUpdate) {
+          await prisma.instagramConnection.update({
+            where: { id: igConn.id },
+            data: {
+              username: live.username,
+              profilePictureUrl: live.profilePictureUrl,
+            },
+          });
+        }
+      }
+    } catch (err) {
+      console.warn("[IG Status] Could not refresh profile:", err);
+    }
+  }
+
   return c.json({
     data: {
       instagram: {
         connected: !!igConn,
-        username: igConn?.username || null,
+        username,
+        profilePictureUrl,
+        displayName,
       },
       facebook: {
         connected: false,
@@ -211,6 +267,20 @@ instagram.post("/publish/:postId", async (c) => {
 
   const token = getAccessToken(igConn);
 
+  const imageUrl = toAbsoluteAssetUrl(post.imageUrl);
+  if (!imageUrl) {
+    return c.json(
+      {
+        error: {
+          message:
+            "Post image must be publicly accessible. Keep your tunnel running and set INSTAGRAM_REDIRECT_URI to your tunnel URL.",
+          code: "NO_PUBLIC_IMAGE_URL",
+        },
+      },
+      400
+    );
+  }
+
   try {
     const containerRes = await fetch(
       `https://graph.instagram.com/v21.0/${igConn.igUserId}/media`,
@@ -218,8 +288,8 @@ instagram.post("/publish/:postId", async (c) => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          image_url: post.imageUrl,
-          caption: post.caption,
+          image_url: imageUrl,
+          caption: sanitizeCaption(post.caption),
           access_token: token,
         }),
       }
@@ -228,7 +298,8 @@ instagram.post("/publish/:postId", async (c) => {
 
     if (!containerData.id) {
       console.error("Container creation failed:", containerData);
-      return c.json({ error: { message: "Failed to create media container", code: "IG_ERROR" } }, 500);
+      const igMsg = containerData.error?.message || "Failed to create media container";
+      return c.json({ error: { message: igMsg, code: "IG_ERROR" } }, 500);
     }
 
     const publishRes = await fetch(
@@ -246,15 +317,37 @@ instagram.post("/publish/:postId", async (c) => {
 
     if (!publishData.id) {
       console.error("Publish failed:", publishData);
-      return c.json({ error: { message: "Failed to publish post", code: "IG_ERROR" } }, 500);
+      const igMsg = publishData.error?.message || "Failed to publish post";
+      return c.json({ error: { message: igMsg, code: "IG_ERROR" } }, 500);
+    }
+
+    const igMediaId = publishData.id as string;
+
+    let instagramPermalink: string | null = null;
+    let publishedAt = new Date();
+
+    try {
+      const mediaRes = await fetch(
+        `https://graph.instagram.com/v21.0/${igMediaId}?fields=permalink,timestamp&access_token=${token}`
+      );
+      const mediaData = (await mediaRes.json()) as { permalink?: string; timestamp?: string };
+      if (mediaData.permalink) instagramPermalink = mediaData.permalink;
+      if (mediaData.timestamp) publishedAt = new Date(mediaData.timestamp);
+    } catch (err) {
+      console.warn("Could not fetch IG permalink:", err);
     }
 
     await prisma.post.update({
       where: { id: post.id },
-      data: { status: "published" },
+      data: {
+        status: "published",
+        publishedAt,
+        igMediaId,
+        instagramPermalink,
+      },
     });
 
-    return c.json({ data: { igMediaId: publishData.id } });
+    return c.json({ data: { igMediaId, instagramPermalink } });
   } catch (error) {
     console.error("Instagram publish error:", error);
     return c.json({ error: { message: "Publishing failed", code: "PUBLISH_ERROR" } }, 500);

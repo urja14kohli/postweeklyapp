@@ -62,10 +62,10 @@ export default function Dashboard() {
           <div className="flex items-center justify-between mb-4">
             <p className="text-[14px] font-semibold">Content queue</p>
             <button
-              onClick={() => navigate("/plan")}
+              onClick={() => navigate("/schedule")}
               className="flex items-center gap-1 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
-              View calendar <ArrowRight className="h-3 w-3" />
+              View schedule <ArrowRight className="h-3 w-3" />
             </button>
           </div>
           <PostQueue plan={currentPlan} compact />

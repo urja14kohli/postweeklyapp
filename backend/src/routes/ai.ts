@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { auth } from "../auth.js";
 import { generateText } from "../utils/llm.js";
+import { sanitizeCaption } from "../utils/caption.js";
 
 const ai = new Hono();
 
@@ -22,7 +23,7 @@ Category: ${category || "product"}
 Tone: ${tone || "professional"}
 Under 200 words, include 3-5 hashtags. No markdown.`;
 
-    const caption = await generateText([{ role: "user", content: prompt }]);
+    const caption = sanitizeCaption(await generateText([{ role: "user", content: prompt }]));
     return c.json({ data: { caption } });
   } catch (error) {
     console.error("AI caption error:", error);

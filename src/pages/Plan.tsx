@@ -1,76 +1,87 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Package, Plus, Settings2, Loader2, LayoutGrid, List, CalendarDays, ArrowLeft, Sparkles } from "lucide-react";
+import { Package, Plus, Loader2, ArrowLeft, RotateCcw, Sparkles } from "lucide-react";
 import {
   useActiveBrand,
   useProducts,
-  useCurrentPlan,
   useGeneratePlan,
+  useGenerateNextBatch,
   useDeletePlan,
   type GeneratePlanInput,
 } from "@/hooks/use-brand-data";
-import PlanCalendar from "@/components/plan/PlanCalendar";
+import { useActiveBatch } from "@/hooks/useActiveBatch";
 import PlanConfig from "@/components/plan/PlanConfig";
 import GenerateProgress from "@/components/plan/GenerateProgress";
-import PostQueue from "@/components/plan/PostQueue";
-import IGPostCard from "@/components/plan/IGPostCard";
-import { cn } from "@/lib/utils";
-
-const FREQUENCY_LABELS: Record<string, string> = {
-  "3_per_week": "3/week",
-  "5_per_week": "5/week",
-  daily: "Daily",
-  twice_daily: "2x daily",
-};
-
-const GOAL_LABELS: Record<string, string> = {
-  stay_consistent: "Consistent",
-  launch_product: "Launch",
-  increase_sales: "Sales",
-  build_brand: "Brand",
-};
-
-type ViewMode = "feed" | "calendar" | "queue";
+import PostStoryRail from "@/components/plan/PostStoryRail";
+import PostStack from "@/components/plan/PostStack";
+import { sortPostsBySchedule } from "@/utils/schedule";
+import {
+  getPlanProgressSummary,
+  formatPlanProgressSubtitle,
+  getBatchLabel,
+} from "@/utils/plan-progress";
 
 export default function PlanPage() {
   const navigate = useNavigate();
   const { brand } = useActiveBrand();
   const { data: products } = useProducts(brand?.id);
-  const { data: currentPlan, isLoading: planLoading } = useCurrentPlan(brand?.id);
+  const {
+    activePlan,
+    isLoading: planLoading,
+    canMakeMorePosts,
+    hasDraftsOnlyBatch,
+  } = useActiveBatch(brand?.id);
   const generatePlan = useGeneratePlan(brand?.id);
+  const generateNextBatch = useGenerateNextBatch(brand?.id);
   const deletePlan = useDeletePlan(brand?.id);
   const [showConfig, setShowConfig] = useState(false);
+  const [configMode, setConfigMode] = useState<"remake" | "new">("new");
   const [isDeleting, setIsDeleting] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>("feed");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const sortedPostsLength = activePlan?.posts.length ?? 0;
+
+  useEffect(() => {
+    if (activeIndex >= sortedPostsLength && sortedPostsLength > 0) {
+      setActiveIndex(sortedPostsLength - 1);
+    }
+  }, [sortedPostsLength, activeIndex]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [activePlan?.id]);
 
   const handleGenerate = (input: GeneratePlanInput) => {
-    generatePlan.mutate(input, {
-      onSuccess: () => setShowConfig(false),
-    });
+    generatePlan.mutate(input, { onSuccess: () => setShowConfig(false) });
   };
 
-  const handleNewPlan = async () => {
-    if (currentPlan) {
-      setIsDeleting(true);
-      try {
-        await deletePlan.mutateAsync(currentPlan.id);
-      } finally {
-        setIsDeleting(false);
-      }
+  const handleRemakeWeek = async () => {
+    if (!activePlan) return;
+    setIsDeleting(true);
+    try {
+      await deletePlan.mutateAsync(activePlan.id);
+    } finally {
+      setIsDeleting(false);
     }
+    setConfigMode("remake");
     setShowConfig(true);
   };
 
-  const isGenerating = generatePlan.isPending;
+  const handleMakeMorePosts = () => {
+    generateNextBatch.mutate();
+  };
+
+  const isGenerating = generatePlan.isPending || generateNextBatch.isPending;
 
   if (!brand) return null;
 
   const hasProducts = (products?.length || 0) > 0;
-  const hasPlan = !!currentPlan;
-  const approvedCount = currentPlan?.posts.filter((p) => p.status === "approved").length || 0;
-  const totalPosts = currentPlan?.posts.length || 0;
+  const hasPlan = !!activePlan;
+  const sortedPosts = activePlan ? sortPostsBySchedule(activePlan.posts) : [];
+  const brandInitial = brand.name.charAt(0).toUpperCase();
+  const progress = activePlan ? getPlanProgressSummary(activePlan) : null;
+  const progressSubtitle = progress ? formatPlanProgressSubtitle(progress) : "";
+  const batchTitle = activePlan ? getBatchLabel(activePlan.startDate) : "This week";
 
-  // No products yet
   if (!hasProducts) {
     return (
       <div className="flex flex-col items-center justify-center py-24">
@@ -91,13 +102,14 @@ export default function PlanPage() {
     );
   }
 
-  // Currently generating
   if (isGenerating) {
     return <GenerateProgress />;
   }
 
-  // Show config
   if ((!hasPlan && !planLoading) || showConfig) {
+    const configTitle =
+      configMode === "remake" ? "Remake this week" : showConfig && hasPlan ? "New plan" : "Create your plan";
+
     return (
       <div className="space-y-6">
         {showConfig && hasPlan && (
@@ -109,9 +121,7 @@ export default function PlanPage() {
           </button>
         )}
         <div>
-          <h1 className="text-xl font-semibold">
-            {showConfig && hasPlan ? "New plan" : "Create your plan"}
-          </h1>
+          <h1 className="text-xl font-semibold">{configTitle}</h1>
           <p className="text-[13px] text-muted-foreground mt-0.5">
             Choose your products, frequency, and content goal
           </p>
@@ -120,104 +130,67 @@ export default function PlanPage() {
           products={products || []}
           onGenerate={handleGenerate}
           isLoading={isGenerating}
-          existingPlan={showConfig ? currentPlan : null}
+          existingPlan={configMode === "remake" || showConfig ? activePlan : null}
         />
       </div>
     );
   }
 
-  // Plan ready
   return (
     <div className="space-y-5">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold">This week</h1>
-          <p className="text-[13px] text-muted-foreground mt-0.5">
-            {approvedCount} of {totalPosts} approved
-          </p>
+          <h1 className="text-xl font-semibold">{batchTitle}</h1>
+          <p className="text-[13px] text-muted-foreground mt-0.5">{progressSubtitle}</p>
         </div>
 
         <div className="flex items-center gap-2">
-          {/* View toggle */}
-          <div className="flex items-center rounded-xl border border-border/60 p-0.5">
-            {[
-              { id: "feed" as const, icon: List, label: "Feed" },
-              { id: "calendar" as const, icon: CalendarDays, label: "Calendar" },
-              { id: "queue" as const, icon: LayoutGrid, label: "Queue" },
-            ].map((v) => (
-              <button
-                key={v.id}
-                onClick={() => setViewMode(v.id)}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-medium transition-all",
-                  viewMode === v.id
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                <v.icon className="h-3 w-3" />
-                {v.label}
-              </button>
-            ))}
-          </div>
-
-          <button
-            onClick={handleNewPlan}
-            disabled={isDeleting}
-            className="flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground hover:bg-secondary/50 disabled:opacity-40"
-          >
-            {isDeleting ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <Sparkles className="h-3 w-3" />
-            )}
-            New plan
-          </button>
+          {hasDraftsOnlyBatch && (
+            <button
+              onClick={handleRemakeWeek}
+              disabled={isDeleting}
+              className="flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground hover:bg-secondary/50 disabled:opacity-40"
+            >
+              {isDeleting ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <RotateCcw className="h-3 w-3" />
+              )}
+              Remake week
+            </button>
+          )}
+          {canMakeMorePosts && (
+            <button
+              onClick={handleMakeMorePosts}
+              disabled={generateNextBatch.isPending}
+              className="flex items-center gap-1.5 rounded-xl bg-foreground px-3.5 py-2 text-[12px] font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-40"
+            >
+              {generateNextBatch.isPending ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Sparkles className="h-3 w-3" />
+              )}
+              Make more posts
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Plan info bar */}
-      {currentPlan && (
-        <div className="flex items-center gap-4 text-[12px]">
-          <span className="rounded-full bg-secondary px-2.5 py-1 font-medium">
-            {FREQUENCY_LABELS[currentPlan.frequency] || currentPlan.frequency}
-          </span>
-          {currentPlan.goal && (
-            <span className="rounded-full bg-secondary px-2.5 py-1 font-medium">
-              {GOAL_LABELS[currentPlan.goal] || currentPlan.goal}
-            </span>
-          )}
-          <span className="text-muted-foreground">
-            {totalPosts} posts
-            {currentPlan.weeks > 1 ? ` · ${currentPlan.weeks} weeks` : ""}
-          </span>
-        </div>
-      )}
-
-      {/* Views */}
-      {currentPlan && viewMode === "feed" && (
-        <div className="grid grid-cols-1 gap-5 max-w-md mx-auto">
-          {[...currentPlan.posts]
-            .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
-            .map((post) => (
-              <IGPostCard
-                key={post.id}
-                post={post}
-                brandName={brand.name}
-                brandInitial={brand.name.charAt(0).toUpperCase()}
-              />
-            ))}
-        </div>
-      )}
-
-      {currentPlan && viewMode === "calendar" && (
-        <PlanCalendar plan={currentPlan} />
-      )}
-
-      {currentPlan && viewMode === "queue" && (
-        <div className="max-w-xl">
-          <PostQueue plan={currentPlan} />
+      {activePlan && sortedPosts.length > 0 && (
+        <div className="flex min-h-[560px] items-center gap-8">
+          <PostStoryRail
+            posts={sortedPosts}
+            activeIndex={Math.min(activeIndex, sortedPosts.length - 1)}
+            onSelect={setActiveIndex}
+          />
+          <PostStack
+            posts={sortedPosts}
+            activeIndex={Math.min(activeIndex, sortedPosts.length - 1)}
+            onIndexChange={setActiveIndex}
+            brandName={brand.name}
+            brandInitial={brandInitial}
+            brandId={brand.id}
+          />
         </div>
       )}
     </div>

@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 import { prisma } from "../db.js";
 import { auth } from "../auth.js";
-import { updatePostSchema, type PostCategory } from "../types.js";
+import { updatePostSchema, regeneratePostSchema, type PostCategory } from "../types.js";
 import { getRandomHooks } from "../utils/hooks.js";
 import { generateText } from "../utils/llm.js";
 import { generatePostImage } from "../utils/image-generation.js";
+import { sanitizeCaption } from "../utils/caption.js";
 
 const posts = new Hono();
 
@@ -48,9 +49,20 @@ posts.patch("/:postId", async (c) => {
     return c.json({ error: { message: "Invalid input", code: "VALIDATION_ERROR" } }, 400);
   }
 
+  const data: Record<string, unknown> = { ...parsed.data };
+  if (data.caption !== undefined) data.caption = sanitizeCaption(data.caption as string);
+
+  if (parsed.data.status !== undefined) {
+    if (parsed.data.status === "scheduled" && post.status !== "scheduled") {
+      data.queuedAt = post.queuedAt ?? new Date();
+    } else if (parsed.data.status !== "scheduled" && post.status === "scheduled") {
+      data.queuedAt = null;
+    }
+  }
+
   const updated = await prisma.post.update({
     where: { id: post.id },
-    data: parsed.data,
+    data: data as Parameters<typeof prisma.post.update>[0]["data"],
     include: { product: { include: { images: true } } },
   });
 
@@ -73,15 +85,33 @@ posts.post("/:postId/rewrite", async (c) => {
   });
   if (!post) return c.json({ error: { message: "Post not found", code: "NOT_FOUND" } }, 404);
 
-  const brand = post.plan.brand;
-  const [hook] = getRandomHooks(1);
-  const cta = brand.ctaPreference?.trim() || CTA_POOL[Math.floor(Math.random() * CTA_POOL.length)];
-  const wordLimit = brand.captionLengthMode === "Short" ? 80 : 120;
-  const avoidList = brand.avoidWords?.trim()
-    ? `Avoid these words: ${brand.avoidWords}.`
-    : "Avoid generic words like sophisticated, premium, unforgettable.";
+  let mode: "caption" | "image" | "both" = "both";
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const parsed = regeneratePostSchema.safeParse(body);
+    if (parsed.success) mode = parsed.data.mode;
+  } catch {
+    // default both
+  }
 
-  const prompt = `Rewrite this Instagram caption completely for "${post.product?.name || "product"}" (${post.product?.description || ""}).
+  const brand = post.plan.brand;
+
+  try {
+    const updateData: {
+      caption?: string;
+      hook?: string;
+      imageUrl?: string;
+    } = {};
+
+    if (mode === "caption" || mode === "both") {
+      const [hook] = getRandomHooks(1);
+      const cta = brand.ctaPreference?.trim() || CTA_POOL[Math.floor(Math.random() * CTA_POOL.length)];
+      const wordLimit = brand.captionLengthMode === "Short" ? 80 : 120;
+      const avoidList = brand.avoidWords?.trim()
+        ? `Avoid these words: ${brand.avoidWords}.`
+        : "Avoid generic words like sophisticated, premium, unforgettable.";
+
+      const prompt = `Rewrite this Instagram caption completely for "${post.product?.name || "product"}" (${post.product?.description || ""}).
 
 Current caption (for reference only — write something fresh):
 "${post.caption}"
@@ -110,53 +140,53 @@ RULES:
 
 Write only the caption.`;
 
-  try {
-    let newCaption: string;
+      async function callModel(p: string): Promise<string> {
+        return generateText([
+          { role: "system", content: REWRITE_SYSTEM_PROMPT },
+          { role: "user", content: p },
+        ]);
+      }
 
-    async function callModel(p: string): Promise<string> {
-      return generateText([
-        { role: "system", content: REWRITE_SYSTEM_PROMPT },
-        { role: "user", content: p },
-      ]);
+      let newCaption = await callModel(prompt);
+
+      const wc = newCaption.split(/\s+/).filter(Boolean).length;
+      if (wc > wordLimit + 10) {
+        const compressionPrompt = `This caption is too long. Rewrite in under ${wordLimit} words, keeping: hook line, 2-4 short body lines, CTA ("${cta}"), hashtags. No em dash. No markdown.\n\nCaption:\n${newCaption}`;
+        newCaption = await callModel(compressionPrompt);
+      }
+
+      updateData.caption = sanitizeCaption(newCaption);
+      updateData.hook = hook;
     }
 
-    newCaption = await callModel(prompt);
+    if (mode === "image" || mode === "both") {
+      const productImageUrls = (post.product?.images || []).map((img: { url: string }) => img.url);
+      const referenceImage =
+        productImageUrls.length > 0
+          ? productImageUrls[Math.floor(Math.random() * productImageUrls.length)]
+          : undefined;
 
-    const wc = newCaption.split(/\s+/).filter(Boolean).length;
-    if (wc > wordLimit + 10) {
-      console.warn(`Rewrite too long (${wc} words), compressing...`);
-      const compressionPrompt = `This caption is too long. Rewrite in under ${wordLimit} words, keeping: hook line, 2-4 short body lines, CTA ("${cta}"), hashtags. No em dash. No markdown.\n\nCaption:\n${newCaption}`;
-      newCaption = await callModel(compressionPrompt);
+      const newImageUrl = await generatePostImage(
+        post.product?.name || "product",
+        post.product?.description || "",
+        post.category as PostCategory,
+        brand.tone,
+        referenceImage
+      );
+
+      if (newImageUrl) updateData.imageUrl = newImageUrl;
     }
-
-    const productImageUrls = (post.product?.images || []).map((img: any) => img.url);
-    const referenceImage =
-      productImageUrls.length > 0
-        ? productImageUrls[Math.floor(Math.random() * productImageUrls.length)]
-        : undefined;
-
-    const newImageUrl = await generatePostImage(
-      post.product?.name || "product",
-      post.product?.description || "",
-      post.category as PostCategory,
-      brand.tone,
-      referenceImage
-    );
 
     const updated = await prisma.post.update({
       where: { id: post.id },
-      data: {
-        caption: newCaption,
-        hook,
-        ...(newImageUrl ? { imageUrl: newImageUrl } : {}),
-      },
+      data: updateData,
       include: { product: { include: { images: true } } },
     });
 
     return c.json({ data: updated });
   } catch (error) {
     console.error("Rewrite error:", error);
-    return c.json({ error: { message: "Failed to rewrite caption", code: "AI_ERROR" } }, 500);
+    return c.json({ error: { message: "Failed to regenerate post", code: "AI_ERROR" } }, 500);
   }
 });
 

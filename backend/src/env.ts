@@ -12,6 +12,7 @@ const envSchema = z.object({
   INSTAGRAM_APP_ID: z.string().optional(),
   INSTAGRAM_APP_SECRET: z.string().optional(),
   INSTAGRAM_REDIRECT_URI: z.string().optional(),
+  PUBLIC_BASE_URL: z.string().optional(),
   FACEBOOK_REDIRECT_URI: z.string().optional(),
   // Azure OpenAI (text + images)
   LLM_PROVIDER: z.string().optional(),

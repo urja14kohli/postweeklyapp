@@ -13,6 +13,7 @@ import {
 import { getRandomHooks } from "../utils/hooks.js";
 import { generateText } from "../utils/llm.js";
 import { generatePostImage } from "../utils/image-generation.js";
+import { sanitizeCaption } from "../utils/caption.js";
 
 const plans = new Hono();
 
@@ -29,6 +30,141 @@ function getWeekStart(): Date {
   const weekStart = new Date(now.setDate(diff));
   weekStart.setHours(0, 0, 0, 0);
   return weekStart;
+}
+
+function addWeeks(date: Date, weeks: number): Date {
+  const result = new Date(date);
+  result.setDate(result.getDate() + weeks * 7);
+  result.setHours(0, 0, 0, 0);
+  return result;
+}
+
+function isSameCalendarDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+type PlanWithPosts = {
+  id: string;
+  startDate: Date;
+  weeks: number;
+  frequency: string;
+  posts: { scheduledAt: Date; timeSlot: string; status: string }[];
+};
+
+function isPlanBatchComplete(plan: PlanWithPosts): boolean {
+  const slots = buildSchedule(
+    plan.startDate,
+    plan.frequency as Frequency,
+    plan.weeks
+  );
+  return slots.every((slot) => {
+    const post = plan.posts.find(
+      (p) =>
+        isSameCalendarDay(new Date(p.scheduledAt), slot.date) &&
+        p.timeSlot === slot.timeSlot
+    );
+    return post && (post.status === "scheduled" || post.status === "published");
+  });
+}
+
+const planInclude = {
+  posts: {
+    include: { product: { include: { images: true } } },
+    orderBy: { scheduledAt: "asc" as const },
+  },
+};
+
+type BrandWithProducts = {
+  tone: string;
+  brandVibe: string | null;
+  targetAudience: string | null;
+  brandLocation: string | null;
+  languageStyle: string | null;
+  ctaPreference: string | null;
+  captionLengthMode: string | null;
+  avoidWords: string | null;
+  brandKeywords: string | null;
+  brandContextSummary: string | null;
+  brandClaims: string | null;
+  products: {
+    id: string;
+    name: string;
+    description: string | null;
+    images: { url: string }[];
+  }[];
+};
+
+async function generatePlanPosts(
+  brand: BrandWithProducts,
+  planId: string,
+  weekStart: Date,
+  frequency: Frequency,
+  weeks: number,
+  goal: Goal | undefined,
+  productIds: string[],
+  focusProductId?: string | null
+) {
+  const validProducts = brand.products.filter((p) => productIds.includes(p.id));
+  if (validProducts.length === 0) {
+    throw new Error("NO_PRODUCTS");
+  }
+
+  const slots = buildSchedule(weekStart, frequency, weeks);
+  const totalPosts = slots.length;
+  const productAssignment = distributeProducts(
+    totalPosts,
+    validProducts.map((p) => p.id),
+    focusProductId || undefined
+  );
+  const categories = getCategoryMix(goal, totalPosts);
+  const hooks = getRandomHooks(totalPosts);
+
+  const brandContext: BrandContext = {
+    tone: brand.tone,
+    brandVibe: brand.brandVibe,
+    targetAudience: brand.targetAudience,
+    brandLocation: brand.brandLocation,
+    languageStyle: brand.languageStyle,
+    ctaPreference: brand.ctaPreference,
+    captionLengthMode: brand.captionLengthMode,
+    avoidWords: brand.avoidWords,
+    brandKeywords: brand.brandKeywords,
+    brandContextSummary: brand.brandContextSummary,
+    brandClaims: brand.brandClaims,
+  };
+
+  const postPromises = slots.map(async (slot, index) => {
+    const assignedProductId = productAssignment[index];
+    const product = validProducts.find((p) => p.id === assignedProductId) || validProducts[0];
+    const productImageUrls = product.images.map((img) => img.url);
+    const category = categories[index];
+    const hook = hooks[index] || hooks[0];
+
+    const [caption, imageUrl] = await Promise.all([
+      generateCaption(product.name, product.description || "", category, hook, brandContext),
+      getPostImage(product.name, product.description || "", category, brand.tone, productImageUrls),
+    ]);
+
+    return prisma.post.create({
+      data: {
+        scheduledAt: slot.date,
+        timeSlot: slot.timeSlot,
+        caption,
+        imageUrl,
+        category,
+        hook,
+        status: "draft",
+        planId,
+        productId: product.id,
+      },
+    });
+  });
+
+  await Promise.all(postPromises);
 }
 
 // ─── CTA Pool ─────────────────────────────────────────────────────────────────
@@ -253,7 +389,7 @@ async function generateCaption(
     caption = await callModel(compressionPrompt);
   }
 
-  return caption;
+  return sanitizeCaption(caption);
 }
 
 // ─── Image helper ─────────────────────────────────────────────────────────────
@@ -349,7 +485,7 @@ plans.post("/:brandId/generate", async (c) => {
     return c.json({ error: { message: "Invalid input", code: "VALIDATION_ERROR" } }, 400);
   }
 
-  const { productIds, frequency, goal, focusProductId, weeks } = parsed.data;
+  const { productIds, frequency, goal, focusProductId, weeks, weekOffset } = parsed.data;
 
   // Verify all products belong to this brand
   const validProducts = brand.products.filter((p) => productIds.includes(p.id));
@@ -358,18 +494,21 @@ plans.post("/:brandId/generate", async (c) => {
   }
 
   const weekStart = getWeekStart();
+  if (weekOffset === 1) {
+    weekStart.setDate(weekStart.getDate() + 7);
+  }
 
   const existing = await prisma.plan.findFirst({
     where: { brandId: brand.id, startDate: weekStart },
   });
   if (existing) {
+    const weekLabel = weekOffset === 1 ? "next week" : "this week";
     return c.json(
-      { error: { message: "A plan already exists for this week", code: "ALREADY_EXISTS" } },
+      { error: { message: `A plan already exists for ${weekLabel}`, code: "ALREADY_EXISTS" } },
       400
     );
   }
 
-  // Create plan
   const plan = await prisma.plan.create({
     data: {
       brandId: brand.id,
@@ -382,76 +521,122 @@ plans.post("/:brandId/generate", async (c) => {
     },
   });
 
-  // Build schedule slots
-  const slots = buildSchedule(weekStart, frequency as Frequency, weeks);
-  const totalPosts = slots.length;
-
-  // Distribute products and categories
-  const productAssignment = distributeProducts(
-    totalPosts,
-    validProducts.map((p) => p.id),
-    focusProductId
-  );
-  const categories = getCategoryMix(goal as Goal | undefined, totalPosts);
-  const hooks = getRandomHooks(totalPosts);
-
-  const brandContext: BrandContext = {
-    tone: brand.tone,
-    brandVibe: brand.brandVibe,
-    targetAudience: brand.targetAudience,
-    brandLocation: brand.brandLocation,
-    languageStyle: brand.languageStyle,
-    ctaPreference: brand.ctaPreference,
-    captionLengthMode: brand.captionLengthMode,
-    avoidWords: brand.avoidWords,
-    brandKeywords: brand.brandKeywords,
-    brandContextSummary: brand.brandContextSummary,
-    brandClaims: brand.brandClaims,
-  };
-
-  // Generate all posts in parallel
-  const postPromises = slots.map(async (slot, index) => {
-    const assignedProductId = productAssignment[index];
-    const product = validProducts.find((p) => p.id === assignedProductId) || validProducts[0];
-    const productImageUrls = product.images.map((img) => img.url);
-    const category = categories[index];
-    const hook = hooks[index] || hooks[0];
-
-    const [caption, imageUrl] = await Promise.all([
-      generateCaption(product.name, product.description || "", category, hook, brandContext),
-      getPostImage(product.name, product.description || "", category, brand.tone, productImageUrls),
-    ]);
-
-    return prisma.post.create({
-      data: {
-        scheduledAt: slot.date,
-        timeSlot: slot.timeSlot,
-        caption,
-        imageUrl,
-        category,
-        hook,
-        status: "draft",
-        planId: plan.id,
-        productId: product.id,
-      },
-    });
-  });
-
-  await Promise.all(postPromises);
-
-  await prisma.plan.update({
-    where: { id: plan.id },
-    data: { status: "ready" },
-  });
+  try {
+    await generatePlanPosts(
+      brand,
+      plan.id,
+      weekStart,
+      frequency as Frequency,
+      weeks,
+      goal as Goal | undefined,
+      productIds,
+      focusProductId
+    );
+    await prisma.plan.update({ where: { id: plan.id }, data: { status: "ready" } });
+  } catch (err) {
+    await prisma.post.deleteMany({ where: { planId: plan.id } });
+    await prisma.plan.delete({ where: { id: plan.id } });
+    throw err;
+  }
 
   const fullPlan = await prisma.plan.findUnique({
     where: { id: plan.id },
-    include: {
-      posts: {
-        include: { product: { include: { images: true } } },
-        orderBy: { scheduledAt: "asc" },
+    include: planInclude,
+  });
+
+  return c.json({ data: fullPlan }, 201);
+});
+
+// Generate next batch (one-tap, uses brand cadence)
+plans.post("/:brandId/generate-next-batch", async (c) => {
+  const user = await getUser(c);
+  if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
+
+  const brand = await prisma.brand.findFirst({
+    where: { id: c.req.param("brandId"), userId: user.id },
+    include: { products: { include: { images: true } } },
+  });
+  if (!brand) return c.json({ error: { message: "Brand not found", code: "NOT_FOUND" } }, 404);
+
+  const allPlans = await prisma.plan.findMany({
+    where: { brandId: brand.id },
+    include: { posts: true },
+    orderBy: { startDate: "asc" },
+  });
+
+  if (allPlans.length === 0) {
+    return c.json({ error: { message: "No plans yet", code: "NO_PLANS" } }, 400);
+  }
+
+  const incomplete = allPlans.find((p) => !isPlanBatchComplete(p));
+  if (incomplete) {
+    return c.json(
+      {
+        error: {
+          message: "Finish queuing all posts in your current batch first",
+          code: "BATCH_INCOMPLETE",
+        },
       },
+      400
+    );
+  }
+
+  const latestPlan = allPlans[allPlans.length - 1];
+  const nextWeekStart = addWeeks(new Date(latestPlan.startDate), latestPlan.weeks);
+
+  const existing = await prisma.plan.findFirst({
+    where: { brandId: brand.id, startDate: nextWeekStart },
+    include: planInclude,
+  });
+  if (existing) {
+    return c.json({ data: existing });
+  }
+
+  const frequency = (brand.postingFrequency || latestPlan.frequency) as Frequency;
+  const goal = (brand.postingGoal || latestPlan.goal) as Goal | undefined;
+  const productIds = [
+    ...new Set(latestPlan.posts.map((p) => p.productId).filter(Boolean) as string[]),
+  ];
+  const resolvedProductIds =
+    productIds.length > 0 ? productIds : brand.products.map((p) => p.id);
+  if (resolvedProductIds.length === 0) {
+    return c.json({ error: { message: "No products available", code: "NO_PRODUCTS" } }, 400);
+  }
+
+  const plan = await prisma.plan.create({
+    data: {
+      brandId: brand.id,
+      startDate: nextWeekStart,
+      weeks: 1,
+      frequency,
+      goal: goal || null,
+      focusProductId: latestPlan.focusProductId,
+      status: "generating",
     },
+  });
+
+  try {
+    await generatePlanPosts(
+      brand,
+      plan.id,
+      nextWeekStart,
+      frequency,
+      1,
+      goal,
+      resolvedProductIds,
+      latestPlan.focusProductId
+    );
+    await prisma.plan.update({ where: { id: plan.id }, data: { status: "ready" } });
+  } catch (err) {
+    await prisma.post.deleteMany({ where: { planId: plan.id } });
+    await prisma.plan.delete({ where: { id: plan.id } });
+    console.error("Generate next batch error:", err);
+    return c.json({ error: { message: "Failed to generate posts", code: "GENERATION_ERROR" } }, 500);
+  }
+
+  const fullPlan = await prisma.plan.findUnique({
+    where: { id: plan.id },
+    include: planInclude,
   });
 
   return c.json({ data: fullPlan }, 201);

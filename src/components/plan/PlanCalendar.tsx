@@ -8,7 +8,7 @@ import {
   isSameDay,
   parseISO,
 } from "date-fns";
-import { Check, RefreshCw, Loader2 } from "lucide-react";
+import { Check, RefreshCw, Loader2, Upload } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -17,7 +17,9 @@ import {
 } from "@/components/ui/dialog";
 import type { Plan, Post } from "@/hooks/use-brand-data";
 import { useUpdatePost, useRewritePost } from "@/hooks/use-brand-data";
+import { usePublishPost, useSocialStatus } from "@/hooks/useInstagramConnection";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 const CATEGORY_LABELS: Record<string, string> = {
   product: "Product",
@@ -37,6 +39,8 @@ export default function PlanCalendar({ plan }: PlanCalendarProps) {
   const [editCaption, setEditCaption] = useState("");
   const updatePost = useUpdatePost();
   const rewritePost = useRewritePost();
+  const publishPost = usePublishPost();
+  const { data: socialStatus } = useSocialStatus(plan.brandId);
 
   const start = startOfWeek(new Date(plan.startDate), { weekStartsOn: 1 });
   const end = endOfWeek(start, { weekStartsOn: 1 });
@@ -65,6 +69,21 @@ export default function PlanCalendar({ plan }: PlanCalendarProps) {
   function handleRewrite() {
     if (!selectedPost) return;
     rewritePost.mutate(selectedPost.id, {
+      onSuccess: () => setSelectedPost(null),
+    });
+  }
+
+  function handlePostNow() {
+    if (!selectedPost) return;
+    if (!socialStatus?.instagram.connected) {
+      toast.error("Connect Instagram first", { description: "Go to Profile to connect your account." });
+      return;
+    }
+    if (!selectedPost.imageUrl) {
+      toast.error("This post has no image");
+      return;
+    }
+    publishPost.mutate(selectedPost.id, {
       onSuccess: () => setSelectedPost(null),
     });
   }
@@ -193,23 +212,37 @@ export default function PlanCalendar({ plan }: PlanCalendarProps) {
                 </button>
                 <button
                   onClick={handleApprove}
-                  disabled={updatePost.isPending}
+                  disabled={updatePost.isPending || selectedPost.status === "published"}
                   className={cn(
                     "flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-[12px] font-medium transition-all disabled:opacity-50",
-                    selectedPost.status === "approved"
+                    selectedPost.status === "approved" || selectedPost.status === "published"
                       ? "bg-green-500/10 text-green-700 border border-green-200"
                       : "bg-foreground text-background hover:bg-foreground/90"
                   )}
                 >
                   {updatePost.isPending ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : selectedPost.status === "approved" ? (
+                  ) : selectedPost.status === "approved" || selectedPost.status === "published" ? (
                     <><Check className="h-3 w-3" /> Approved</>
                   ) : (
                     "Approve"
                   )}
                 </button>
               </div>
+
+              {selectedPost.status === "approved" && (
+                <button
+                  onClick={handlePostNow}
+                  disabled={publishPost.isPending || !selectedPost.imageUrl}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 py-2.5 text-[12px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+                >
+                  {publishPost.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <><Upload className="h-3.5 w-3.5" /> Post Now</>
+                  )}
+                </button>
+              )}
             </div>
           </DialogContent>
         )}
