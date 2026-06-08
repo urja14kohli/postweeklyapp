@@ -1,4 +1,4 @@
-import { Heart, MessageCircle, Send, Bookmark, Check, ExternalLink } from "lucide-react";
+import { Heart, MessageCircle, Send, Bookmark } from "lucide-react";
 import type { Post } from "@/hooks/use-brand-data";
 import { cn } from "@/lib/utils";
 
@@ -11,25 +11,6 @@ interface PostPreviewProps {
   headerName?: string;
   captionHandle?: string;
   className?: string;
-}
-
-function PostedPill({ permalink }: { permalink?: string | null }) {
-  const pill = (
-    <span className="flex items-center gap-0.5 rounded-full bg-gradient-to-r from-[#f09433] via-[#dc2743] to-[#bc1888] px-2 py-0.5 text-[9px] font-medium text-white">
-      <Check className="h-2.5 w-2.5" /> Posted
-      {permalink && <ExternalLink className="h-2 w-2 opacity-80" />}
-    </span>
-  );
-
-  if (permalink) {
-    return (
-      <a href={permalink} target="_blank" rel="noopener noreferrer" className="hover:opacity-90 transition-opacity">
-        {pill}
-      </a>
-    );
-  }
-
-  return pill;
 }
 
 export default function PostPreview({
@@ -57,7 +38,7 @@ export default function PostPreview({
         className
       )}
     >
-      <div className="flex items-center justify-between px-3.5 py-2.5">
+      <div className="flex items-center px-3.5 py-2.5">
         <div className="flex items-center gap-2.5">
           <div className="h-8 w-8 shrink-0 overflow-hidden rounded-full ring-2 ring-border/40">
             {profilePictureUrl ? (
@@ -78,19 +59,6 @@ export default function PostPreview({
               {displayHeader}
             </p>
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          {scheduled && (
-            <span className="flex items-center gap-0.5 rounded-full bg-blue-50 px-2 py-0.5 text-[9px] font-medium text-blue-700">
-              <Check className="h-2.5 w-2.5" /> In queue
-            </span>
-          )}
-          {published && <PostedPill permalink={post.instagramPermalink} />}
-          {approved && !published && (
-            <span className="flex items-center gap-0.5 rounded-full bg-green-50 px-2 py-0.5 text-[9px] font-medium text-green-700">
-              <Check className="h-2.5 w-2.5" /> Approved
-            </span>
-          )}
         </div>
       </div>
 
