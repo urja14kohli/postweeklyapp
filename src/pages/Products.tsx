@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, ArrowRight, Calendar } from "lucide-react";
-import { useActiveBrand, useProducts, useCurrentPlan } from "@/hooks/use-brand-data";
+import { Plus, ArrowRight, Calendar, Pencil } from "lucide-react";
+import { useActiveBrand, useProducts, useCurrentPlan, type Product } from "@/hooks/use-brand-data";
 import AddProductModal from "@/components/products/AddProductModal";
 
 export default function Products() {
@@ -10,6 +10,17 @@ export default function Products() {
   const { data: products } = useProducts(brand?.id);
   const { data: currentPlan } = useCurrentPlan(brand?.id);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+
+  function openAddModal() {
+    setEditingProduct(null);
+    setModalOpen(true);
+  }
+
+  function openEditModal(product: Product) {
+    setEditingProduct(product);
+    setModalOpen(true);
+  }
 
   if (!brand) return null;
 
@@ -26,7 +37,7 @@ export default function Products() {
           </p>
         </div>
         <button
-          onClick={() => setModalOpen(true)}
+          onClick={openAddModal}
           className="flex items-center gap-1.5 rounded-xl bg-foreground px-3.5 py-2 text-[13px] font-medium text-background transition-colors hover:bg-foreground/90"
         >
           <Plus className="h-3.5 w-3.5" />
@@ -65,7 +76,7 @@ export default function Products() {
           <p className="text-[14px] font-medium text-foreground">No products yet</p>
           <p className="text-[13px] text-muted-foreground mt-1">Add your first product to get started</p>
           <button
-            onClick={() => setModalOpen(true)}
+            onClick={openAddModal}
             className="mt-4 rounded-xl bg-foreground px-4 py-2 text-[13px] font-medium text-background transition-colors hover:bg-foreground/90"
           >
             Add product
@@ -74,11 +85,13 @@ export default function Products() {
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {products?.map((product) => (
-            <div
+            <button
               key={product.id}
-              className="group overflow-hidden rounded-2xl border border-border/60 bg-card transition-all hover:shadow-sm"
+              type="button"
+              onClick={() => openEditModal(product)}
+              className="group overflow-hidden rounded-2xl border border-border/60 bg-card text-left transition-all hover:shadow-sm hover:border-border"
             >
-              <div className="aspect-square overflow-hidden bg-secondary">
+              <div className="relative aspect-square overflow-hidden bg-secondary">
                 {product.images[0] ? (
                   <img
                     src={product.images[0].url}
@@ -90,6 +103,9 @@ export default function Products() {
                     No image
                   </div>
                 )}
+                <div className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-background/90 opacity-0 shadow-sm transition-opacity group-hover:opacity-100">
+                  <Pencil className="h-3 w-3 text-muted-foreground" />
+                </div>
               </div>
               <div className="p-3.5">
                 <h3 className="text-[14px] font-medium">{product.name}</h3>
@@ -99,15 +115,19 @@ export default function Products() {
                   </p>
                 )}
               </div>
-            </div>
+            </button>
           ))}
         </div>
       )}
 
       <AddProductModal
         open={modalOpen}
-        onOpenChange={setModalOpen}
+        onOpenChange={(open) => {
+          setModalOpen(open);
+          if (!open) setEditingProduct(null);
+        }}
         brandId={brand.id}
+        product={editingProduct}
       />
     </div>
   );

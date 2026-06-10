@@ -174,6 +174,25 @@ export function useCreateProduct(brandId: string | undefined) {
   });
 }
 
+export function useUpdateProduct(brandId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      productId,
+      data,
+    }: {
+      productId: string;
+      data: { name?: string; description?: string };
+    }) => api.patch<Product>(`/api/products/${brandId}/${productId}`, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["products", brandId] });
+      qc.invalidateQueries({ queryKey: ["brands"] });
+      toast.success("Product updated");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
 export function useDeleteProduct(brandId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
@@ -183,6 +202,18 @@ export function useDeleteProduct(brandId: string | undefined) {
       qc.invalidateQueries({ queryKey: ["products", brandId] });
       qc.invalidateQueries({ queryKey: ["brands"] });
       toast.success("Product deleted");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useDeleteProductImage(brandId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (imageId: string) => api.delete(`/api/product-images/${imageId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["products", brandId] });
+      qc.invalidateQueries({ queryKey: ["brands"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
