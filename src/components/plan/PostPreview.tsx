@@ -64,7 +64,11 @@ export default function PostPreview({
 
       <div className="relative aspect-square overflow-hidden bg-secondary">
         {post.imageUrl ? (
-          <img src={post.imageUrl} alt="" className="h-full w-full object-cover" />
+          <img
+            src={`${post.imageUrl}${post.imageUrl.includes("?") ? "&" : "?"}v=${post.updatedAt}`}
+            alt=""
+            className="h-full w-full object-cover"
+          />
         ) : (
           <div className="flex h-full items-center justify-center text-[13px] text-muted-foreground">
             No image

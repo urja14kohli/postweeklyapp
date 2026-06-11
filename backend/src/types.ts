@@ -26,6 +26,10 @@ export const createBrandSchema = z.object({
   onboardingCompletedAt: z.string().datetime().optional().nullable(),
   postingFrequency: z.enum(["3_per_week", "5_per_week", "daily", "twice_daily"]).optional(),
   postingGoal: z.enum(["stay_consistent", "launch_product", "increase_sales", "build_brand"]).optional(),
+  postingMorningHour: z.number().int().min(0).max(23).optional(),
+  postingMorningMinute: z.number().int().min(0).max(59).optional(),
+  postingEveningHour: z.number().int().min(0).max(23).optional(),
+  postingEveningMinute: z.number().int().min(0).max(59).optional(),
 });
 
 export const updateBrandSchema = createBrandSchema.partial();
@@ -45,6 +49,13 @@ export const updatePostSchema = z.object({
   caption: z.string().optional(),
   status: z.enum(["draft", "approved", "scheduled", "published"]).optional(),
   imageUrl: z.string().optional(),
+  park: z.boolean().optional(),
+  scheduledAt: z.string().datetime().optional(),
+  timeSlot: z.enum(["morning", "evening"]).optional(),
+});
+
+export const parsePostingScheduleSchema = z.object({
+  prompt: z.string().min(1).max(500),
 });
 
 // ─── Plan / generation types ────────────────────────────────────────────────
@@ -108,6 +119,7 @@ export const generatePlanSchema = z.object({
 
 export const regeneratePostSchema = z.object({
   mode: z.enum(["caption", "image", "both"]).default("both"),
+  instructions: z.string().max(500).optional(),
 });
 
 export type GeneratePlanInput = z.infer<typeof generatePlanSchema>;
@@ -125,3 +137,19 @@ export const DEFAULT_TIMES: Record<"morning" | "evening", { hour: number; minute
   morning: { hour: 11, minute: 0 },
   evening: { hour: 19, minute: 0 },
 };
+
+export interface BrandPostingTimes {
+  postingMorningHour: number;
+  postingMorningMinute: number;
+  postingEveningHour: number;
+  postingEveningMinute: number;
+}
+
+export function getBrandPostingTimes(brand: Partial<BrandPostingTimes>): BrandPostingTimes {
+  return {
+    postingMorningHour: brand.postingMorningHour ?? DEFAULT_TIMES.morning.hour,
+    postingMorningMinute: brand.postingMorningMinute ?? DEFAULT_TIMES.morning.minute,
+    postingEveningHour: brand.postingEveningHour ?? DEFAULT_TIMES.evening.hour,
+    postingEveningMinute: brand.postingEveningMinute ?? DEFAULT_TIMES.evening.minute,
+  };
+}

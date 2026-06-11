@@ -10,20 +10,25 @@ import {
   subWeeks,
   isWithinInterval,
 } from "date-fns";
-import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, CheckCircle2, X } from "lucide-react";
 import type { Post } from "@/hooks/use-brand-data";
 import { useIgPreviewIdentity } from "@/hooks/useIgPreviewIdentity";
 import PostPreview from "./PostPreview";
 import PostActionDock from "./PostActionDock";
-import { getPostsForDay, formatPostHeaderTimestamp } from "@/utils/schedule";
+import { getPostsForDay, formatPostHeaderTimestamp, type BrandPostingTimes } from "@/utils/schedule";
 import { cn } from "@/lib/utils";
-import { X } from "lucide-react";
 
 interface ScheduleCalendarProps {
   brandId: string;
   posts: Post[];
   brandName: string;
   brandInitial: string;
+  brandTimes?: BrandPostingTimes;
+}
+
+function imageSrc(post: Post): string {
+  if (!post.imageUrl) return "";
+  return `${post.imageUrl}${post.imageUrl.includes("?") ? "&" : "?"}v=${post.updatedAt}`;
 }
 
 export default function ScheduleCalendar({
@@ -31,9 +36,9 @@ export default function ScheduleCalendar({
   posts,
   brandName,
   brandInitial,
+  brandTimes,
 }: ScheduleCalendarProps) {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
-  const [editCaption, setEditCaption] = useState("");
   const [weekStart, setWeekStart] = useState(() =>
     startOfWeek(new Date(), { weekStartsOn: 1 })
   );
@@ -54,7 +59,42 @@ export default function ScheduleCalendar({
 
   function openPost(post: Post) {
     setSelectedPost(post);
-    setEditCaption(post.caption);
+  }
+
+  function renderThumbnail(post: Post, className?: string) {
+    const published = post.status === "published";
+    const scheduled = post.status === "scheduled";
+
+    return (
+      <button
+        onClick={() => openPost(post)}
+        className={cn(
+          "relative w-full overflow-hidden rounded-xl transition-all hover:opacity-90",
+          selectedPost?.id === post.id && "ring-2 ring-primary",
+          scheduled && "ring-1 ring-blue-300/80",
+          published && "ring-1 ring-emerald-300/80",
+          className
+        )}
+      >
+        {post.imageUrl ? (
+          <img src={imageSrc(post)} alt="" className="aspect-square w-full object-cover" />
+        ) : (
+          <div className="flex aspect-square items-center justify-center bg-secondary text-[10px] text-muted-foreground">
+            No image
+          </div>
+        )}
+        {published && (
+          <span className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-sm">
+            <CheckCircle2 className="h-3 w-3" />
+          </span>
+        )}
+        {published && post.instagramPermalink && (
+          <span className="absolute bottom-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/50 text-white">
+            <ExternalLink className="h-2.5 w-2.5" />
+          </span>
+        )}
+      </button>
+    );
   }
 
   return (
@@ -81,6 +121,15 @@ export default function ScheduleCalendar({
           >
             <ChevronRight className="h-4 w-4" />
           </button>
+        </div>
+
+        <div className="flex items-center gap-4 border-b border-border/40 bg-secondary/20 px-4 py-2">
+          <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            <span className="h-2 w-2 rounded-full ring-2 ring-blue-300/80" /> Scheduled
+          </span>
+          <span className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" /> Posted
+          </span>
         </div>
 
         <div className="grid grid-cols-7 border-b border-border/40 bg-secondary/30">
@@ -119,45 +168,10 @@ export default function ScheduleCalendar({
                     <div className="h-1.5 w-1.5 rounded-full bg-border/60" />
                   </div>
                 ) : postsForDay.length === 1 ? (
-                  <button
-                    onClick={() => openPost(postsForDay[0])}
-                    className={cn(
-                      "w-full overflow-hidden rounded-xl transition-all hover:opacity-90",
-                      selectedPost?.id === postsForDay[0].id && "ring-2 ring-primary"
-                    )}
-                  >
-                    {postsForDay[0].imageUrl ? (
-                      <img
-                        src={postsForDay[0].imageUrl}
-                        alt=""
-                        className="aspect-square w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex aspect-square items-center justify-center bg-secondary text-[10px] text-muted-foreground">
-                        No image
-                      </div>
-                    )}
-                  </button>
+                  renderThumbnail(postsForDay[0])
                 ) : (
                   <div className="grid grid-cols-2 gap-0.5">
-                    {postsForDay.map((post) => (
-                      <button
-                        key={post.id}
-                        onClick={() => openPost(post)}
-                        className={cn(
-                          "overflow-hidden rounded-lg transition-all hover:opacity-90",
-                          selectedPost?.id === post.id && "ring-2 ring-primary"
-                        )}
-                      >
-                        {post.imageUrl ? (
-                          <img src={post.imageUrl} alt="" className="aspect-square w-full object-cover" />
-                        ) : (
-                          <div className="flex aspect-square items-center justify-center bg-secondary text-[8px] text-muted-foreground">
-                            —
-                          </div>
-                        )}
-                      </button>
-                    ))}
+                    {postsForDay.map((post) => renderThumbnail(post))}
                   </div>
                 )}
               </div>
@@ -201,21 +215,12 @@ export default function ScheduleCalendar({
             </a>
           )}
 
-          {selectedPost.status === "draft" && (
-            <textarea
-              value={editCaption}
-              onChange={(e) => setEditCaption(e.target.value)}
-              rows={4}
-              className="w-full rounded-xl border border-border/60 bg-secondary/30 px-3.5 py-3 text-[12px] resize-none focus:outline-none focus:ring-1 focus:ring-foreground/10"
-            />
-          )}
-
-          {selectedPost.status !== "published" && (
+          {selectedPost.status === "scheduled" && (
             <div className="pt-1">
               <PostActionDock
                 post={selectedPost}
                 brandId={brandId}
-                caption={selectedPost.status === "draft" ? editCaption : undefined}
+                brandTimes={brandTimes}
                 onSuccess={() => setSelectedPost(null)}
               />
             </div>

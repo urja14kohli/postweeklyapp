@@ -68,7 +68,7 @@ export default function Dashboard() {
               View schedule <ArrowRight className="h-3 w-3" />
             </button>
           </div>
-          <PostQueue plan={currentPlan} compact />
+          <PostQueue plan={currentPlan} brand={brand} compact />
         </div>
       ) : (
         <button

@@ -45,20 +45,25 @@ function buildPrompt(
   productDescription: string,
   category: PostCategory,
   brandTone: string,
-  withReference: boolean
+  withReference: boolean,
+  userInstructions?: string
 ): string {
   const base = `${CATEGORY_STYLE[category]}
 
 Product name: "${productName}" — ${productDescription || "a premium product"}.
 Brand tone: ${brandTone}.`;
 
+  const instructionBlock = userInstructions?.trim()
+    ? `\n\nUSER INSTRUCTIONS (follow carefully):\n${userInstructions.trim()}`
+    : "";
+
   if (withReference) {
     return `${base}
 
-CRITICAL: The product in the generated image MUST be the EXACT same product shown in the reference photo — same packaging, same colors, same logo, same shape. Do NOT change the product itself. Only change the background, setting, lighting, and styling around it. Create a square format Instagram marketing photo. No text overlays.`;
+CRITICAL: The product in the generated image MUST be the EXACT same product shown in the reference photo — same packaging, same colors, same logo, same shape. Do NOT change the product itself. Only change the background, setting, lighting, and styling around it. Create a square format Instagram marketing photo. No text overlays.${instructionBlock}`;
   }
 
-  return `${base} Square format Instagram post, photorealistic, no text overlays.`;
+  return `${base} Square format Instagram post, photorealistic, no text overlays.${instructionBlock}`;
 }
 
 export async function generatePostImage(
@@ -66,7 +71,8 @@ export async function generatePostImage(
   productDescription: string,
   category: PostCategory,
   brandTone: string,
-  productImageUrl?: string
+  productImageUrl?: string,
+  userInstructions?: string
 ): Promise<string | null> {
   ensureUploadDir();
 
@@ -78,12 +84,12 @@ export async function generatePostImage(
   if (productImageUrl) {
     const filePath = resolveImagePath(productImageUrl);
     const mimeType = readImageMimeType(filePath);
-    const prompt = buildPrompt(productName, productDescription, category, brandTone, true);
+    const prompt = buildPrompt(productName, productDescription, category, brandTone, true, userInstructions);
     const result = await azureEditImage(prompt, filePath, mimeType);
     if (result) return result;
   }
 
-  const prompt = buildPrompt(productName, productDescription, category, brandTone, false);
+  const prompt = buildPrompt(productName, productDescription, category, brandTone, false, userInstructions);
   return azureGenerateImage(prompt);
 }
 

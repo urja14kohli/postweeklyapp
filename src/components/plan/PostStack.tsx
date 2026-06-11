@@ -17,6 +17,8 @@ interface PostStackProps {
   brandName: string;
   brandInitial: string;
   brandId: string;
+  onApproved?: (post: Post) => void;
+  queuePanelOpen?: boolean;
 }
 
 export default function PostStack({
@@ -26,6 +28,8 @@ export default function PostStack({
   brandName,
   brandInitial,
   brandId,
+  onApproved,
+  queuePanelOpen,
 }: PostStackProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const wheelAccumulator = useRef(0);
@@ -116,8 +120,17 @@ export default function PostStack({
   const peekIndices = [activeIndex + 1, activeIndex + 2].filter((i) => i < posts.length);
 
   return (
-    <div ref={containerRef} className="flex flex-1 flex-col items-center">
-      <div className="relative w-full max-w-md" style={{ minHeight: 520 }}>
+    <div
+      ref={containerRef}
+      className={cn(
+        "flex h-full w-full flex-col",
+        queuePanelOpen ? "items-start justify-start" : "flex-1 items-center"
+      )}
+    >
+      <div
+        className={cn("relative w-full", !queuePanelOpen && "max-w-md")}
+        style={{ minHeight: queuePanelOpen ? undefined : 520 }}
+      >
         {peekIndices
           .slice()
           .reverse()
@@ -146,7 +159,12 @@ export default function PostStack({
           <PostPreview post={activePost} {...previewProps} />
           {activePost.status !== "published" && (
             <div className="pt-3">
-              <PostActionDock post={activePost} brandId={brandId} />
+              <PostActionDock
+                post={activePost}
+                brandId={brandId}
+                onApproved={() => onApproved?.(activePost)}
+                hideSchedulingActions={queuePanelOpen}
+              />
             </div>
           )}
         </div>

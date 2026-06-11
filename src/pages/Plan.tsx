@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Package, Plus, Loader2, ArrowLeft, RotateCcw, CalendarPlus } from "lucide-react";
+import { Package, Plus, Loader2, ArrowLeft, RotateCcw, CalendarPlus, ChevronDown, ChevronUp } from "lucide-react";
 import {
   useActiveBrand,
   useProducts,
@@ -14,7 +14,11 @@ import PlanConfig from "@/components/plan/PlanConfig";
 import GenerateProgress from "@/components/plan/GenerateProgress";
 import PostStoryRail from "@/components/plan/PostStoryRail";
 import PostStack from "@/components/plan/PostStack";
-import { sortPostsBySchedule } from "@/utils/schedule";
+import PostPreview from "@/components/plan/PostPreview";
+import PostActionDock from "@/components/plan/PostActionDock";
+import PlanQueueSidePanel from "@/components/plan/PlanQueueSidePanel";
+import { useIgPreviewIdentity } from "@/hooks/useIgPreviewIdentity";
+import { sortPostsBySchedule, getReviewPosts, getSavedPosts } from "@/utils/schedule";
 import {
   getPlanProgressSummary,
   formatPlanProgressSubtitle,
@@ -30,6 +34,7 @@ export default function PlanPage() {
   const {
     activePlan,
     latestPlan,
+    plans,
     isLoading: planLoading,
     canMakeMorePosts,
     isActiveComplete,
@@ -42,7 +47,23 @@ export default function PlanPage() {
   const [configMode, setConfigMode] = useState<"remake" | "new">("new");
   const [isDeleting, setIsDeleting] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const sortedPostsLength = activePlan?.posts.length ?? 0;
+  const [savedOpen, setSavedOpen] = useState(true);
+  const [selectedSavedId, setSelectedSavedId] = useState<string | null>(null);
+  const [queuePanelPostId, setQueuePanelPostId] = useState<string | null>(null);
+  const postColumnRef = useRef<HTMLDivElement>(null);
+  const [splitHeight, setSplitHeight] = useState(0);
+
+  const brandInitial = brand?.name.charAt(0).toUpperCase() ?? "";
+  const previewProps = {
+    brandName: brand?.name ?? "",
+    brandInitial,
+    ...useIgPreviewIdentity(brand?.id, brand?.name ?? "", brandInitial),
+  };
+
+  const sortedPosts = activePlan ? sortPostsBySchedule(activePlan.posts) : [];
+  const reviewPosts = getReviewPosts(sortedPosts);
+  const savedPosts = getSavedPosts(sortedPosts);
+  const sortedPostsLength = reviewPosts.length;
 
   useEffect(() => {
     if (activeIndex >= sortedPostsLength && sortedPostsLength > 0) {
@@ -53,6 +74,22 @@ export default function PlanPage() {
   useEffect(() => {
     setActiveIndex(0);
   }, [activePlan?.id]);
+
+  useEffect(() => {
+    const el = postColumnRef.current;
+    if (!el || !queuePanelPostId) return;
+
+    function updateHeight() {
+      if (postColumnRef.current) {
+        setSplitHeight(postColumnRef.current.offsetHeight);
+      }
+    }
+
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [queuePanelPostId, activeIndex, reviewPosts.length]);
 
   const handleGenerate = (input: GeneratePlanInput) => {
     generatePlan.mutate(input, { onSuccess: () => setShowConfig(false) });
@@ -93,10 +130,11 @@ export default function PlanPage() {
 
   const hasProducts = (products?.length || 0) > 0;
   const hasPlan = !!activePlan;
-  const sortedPosts = activePlan ? sortPostsBySchedule(activePlan.posts) : [];
-  const brandInitial = brand.name.charAt(0).toUpperCase();
   const progressSubtitle = progress ? formatPlanProgressSubtitle(progress) : "";
   const batchTitle = activePlan ? getBatchLabel(activePlan.startDate) : "This week";
+  const selectedSaved = savedPosts.find((p) => p.id === selectedSavedId) ?? null;
+  const queuePanelPost =
+    plans.flatMap((p) => p.posts).find((p) => p.id === queuePanelPostId) ?? null;
 
   if (!hasProducts) {
     return (
@@ -154,7 +192,7 @@ export default function PlanPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold">{batchTitle}</h1>
           <p className="text-[13px] text-muted-foreground mt-0.5">{progressSubtitle}</p>
@@ -197,21 +235,131 @@ export default function PlanPage() {
         </div>
       </div>
 
-      {activePlan && sortedPosts.length > 0 && (
-        <div className="flex min-h-[560px] items-center gap-8">
-          <PostStoryRail
-            posts={sortedPosts}
-            activeIndex={Math.min(activeIndex, sortedPosts.length - 1)}
-            onSelect={setActiveIndex}
-          />
-          <PostStack
-            posts={sortedPosts}
-            activeIndex={Math.min(activeIndex, sortedPosts.length - 1)}
-            onIndexChange={setActiveIndex}
-            brandName={brand.name}
-            brandInitial={brandInitial}
-            brandId={brand.id}
-          />
+      {activePlan && reviewPosts.length > 0 && (
+        <div className="flex w-full items-start gap-3">
+          <div className="flex w-14 shrink-0 items-center justify-center self-stretch">
+            <PostStoryRail
+              posts={reviewPosts}
+              activeIndex={Math.min(activeIndex, reviewPosts.length - 1)}
+              onSelect={setActiveIndex}
+            />
+          </div>
+          {queuePanelPost ? (
+            <div className="grid min-w-0 flex-1 grid-cols-2 items-start gap-3">
+              <div
+                ref={postColumnRef}
+                className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-background p-4"
+              >
+                <PostStack
+                  posts={reviewPosts}
+                  activeIndex={Math.min(activeIndex, reviewPosts.length - 1)}
+                  onIndexChange={setActiveIndex}
+                  brandName={brand.name}
+                  brandInitial={brandInitial}
+                  brandId={brand.id}
+                  onApproved={(post) => setQueuePanelPostId(post.id)}
+                  queuePanelOpen
+                />
+              </div>
+              <PlanQueueSidePanel
+                plans={plans}
+                brand={brand}
+                focusPost={queuePanelPost}
+                onClose={() => setQueuePanelPostId(null)}
+                style={splitHeight > 0 ? { height: splitHeight } : undefined}
+              />
+            </div>
+          ) : (
+            <PostStack
+              posts={reviewPosts}
+              activeIndex={Math.min(activeIndex, reviewPosts.length - 1)}
+              onIndexChange={setActiveIndex}
+              brandName={brand.name}
+              brandInitial={brandInitial}
+              brandId={brand.id}
+              onApproved={(post) => setQueuePanelPostId(post.id)}
+            />
+          )}
+        </div>
+      )}
+
+      {activePlan && reviewPosts.length === 0 && savedPosts.length === 0 && (
+        <p className="py-12 text-center text-[13px] text-muted-foreground">
+          All posts reviewed — check Schedule for your queue
+        </p>
+      )}
+
+      {savedPosts.length > 0 && (
+        <div className="rounded-2xl border border-border/60 bg-card">
+          <button
+            onClick={() => setSavedOpen(!savedOpen)}
+            className="flex w-full items-center justify-between px-4 py-3 text-left"
+          >
+            <div>
+              <p className="text-[13px] font-semibold">Saved for later</p>
+              <p className="text-[11px] text-muted-foreground">
+                {savedPosts.length} post{savedPosts.length !== 1 ? "s" : ""} parked from schedule
+              </p>
+            </div>
+            {savedOpen ? (
+              <ChevronUp className="h-4 w-4 text-muted-foreground" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-muted-foreground" />
+            )}
+          </button>
+
+          {savedOpen && (
+            <div className="border-t border-border/40 p-4">
+              <div className="flex flex-wrap gap-2">
+                {savedPosts.map((post) => (
+                  <button
+                    key={post.id}
+                    onClick={() => setSelectedSavedId(post.id === selectedSavedId ? null : post.id)}
+                    className={cn(
+                      "h-14 w-14 overflow-hidden rounded-xl border transition-all",
+                      selectedSavedId === post.id
+                        ? "border-foreground ring-2 ring-foreground/20"
+                        : "border-border/60 hover:border-border"
+                    )}
+                  >
+                    {post.imageUrl ? (
+                      <img
+                        src={`${post.imageUrl}?v=${post.updatedAt}`}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center bg-secondary text-[9px] text-muted-foreground">
+                        —
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              {selectedSaved && (
+                <div className="mt-4 flex items-start gap-5">
+                  <div className="max-w-sm space-y-3">
+                    <PostPreview post={selectedSaved} {...previewProps} />
+                    <PostActionDock
+                      post={selectedSaved}
+                      brandId={brand.id}
+                      onSuccess={() => setSelectedSavedId(null)}
+                      onApproved={() => setQueuePanelPostId(selectedSaved.id)}
+                    />
+                  </div>
+                  {queuePanelPost && queuePanelPost.id === selectedSaved.id && (
+                    <PlanQueueSidePanel
+                      plans={plans}
+                      brand={brand}
+                      focusPost={queuePanelPost}
+                      onClose={() => setQueuePanelPostId(null)}
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

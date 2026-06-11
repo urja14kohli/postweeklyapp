@@ -1,7 +1,13 @@
 import { Hono } from "hono";
 import { prisma } from "../db.js";
 import { auth } from "../auth.js";
-import { createBrandSchema, updateBrandSchema, ingestWebsiteSchema } from "../types.js";
+import {
+  createBrandSchema,
+  updateBrandSchema,
+  ingestWebsiteSchema,
+  parsePostingScheduleSchema,
+  FREQUENCIES,
+} from "../types.js";
 import { generateText } from "../utils/llm.js";
 
 const brands = new Hono();
@@ -212,6 +218,74 @@ ${visibleText}`;
     }
     console.error("Website ingestion error:", err);
     return c.json({ error: { message: "Failed to fetch website", code: "FETCH_ERROR" } }, 500);
+  }
+});
+
+brands.post("/:id/parse-posting-schedule", async (c) => {
+  const user = await getUser(c);
+  if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
+
+  const brand = await prisma.brand.findFirst({
+    where: { id: c.req.param("id"), userId: user.id },
+  });
+  if (!brand) return c.json({ error: { message: "Brand not found", code: "NOT_FOUND" } }, 404);
+
+  const body = await c.req.json();
+  const parsed = parsePostingScheduleSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: { message: "Invalid input", code: "VALIDATION_ERROR" } }, 400);
+  }
+
+  const frequencyOptions = FREQUENCIES.join(", ");
+
+  try {
+    const raw = await generateText([
+      {
+        role: "system",
+        content:
+          "You parse natural language posting schedule requests into JSON. " +
+          "Return ONLY valid JSON with no markdown. Schema: " +
+          `{"frequency":"3_per_week"|"5_per_week"|"daily"|"twice_daily","morningHour":0-23,"morningMinute":0-59,"eveningHour":0-23|null,"eveningMinute":0-59|null}`,
+      },
+      {
+        role: "user",
+        content:
+          `Current: frequency=${brand.postingFrequency}, morning=${brand.postingMorningHour}:${String(brand.postingMorningMinute).padStart(2, "0")}, evening=${brand.postingEveningHour}:${String(brand.postingEveningMinute).padStart(2, "0")}.\n` +
+          `Valid frequencies: ${frequencyOptions}.\n` +
+          `Request: "${parsed.data.prompt}"`,
+      },
+    ]);
+
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error("No JSON in response");
+
+    const result = JSON.parse(jsonMatch[0]) as {
+      frequency?: string;
+      morningHour?: number;
+      morningMinute?: number;
+      eveningHour?: number | null;
+      eveningMinute?: number | null;
+    };
+
+    const frequency = FREQUENCIES.includes(result.frequency as (typeof FREQUENCIES)[number])
+      ? result.frequency
+      : brand.postingFrequency;
+
+    return c.json({
+      data: {
+        frequency,
+        postingMorningHour: result.morningHour ?? brand.postingMorningHour,
+        postingMorningMinute: result.morningMinute ?? brand.postingMorningMinute,
+        postingEveningHour: result.eveningHour ?? brand.postingEveningHour,
+        postingEveningMinute: result.eveningMinute ?? brand.postingEveningMinute,
+      },
+    });
+  } catch (err) {
+    console.error("Parse posting schedule error:", err);
+    return c.json(
+      { error: { message: "Could not understand that schedule. Try being more specific.", code: "PARSE_ERROR" } },
+      400
+    );
   }
 });
 

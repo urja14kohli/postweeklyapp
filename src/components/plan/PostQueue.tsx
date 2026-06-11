@@ -1,6 +1,7 @@
 import { format, parseISO, isToday, isTomorrow, isPast } from "date-fns";
 import { Check, Clock, Circle, ArrowRight } from "lucide-react";
-import type { Plan, Post } from "@/hooks/use-brand-data";
+import type { Brand, Plan, Post } from "@/hooks/use-brand-data";
+import { getTimeLabel, getTimeShort, getBrandPostingTimes } from "@/utils/schedule";
 import { cn } from "@/lib/utils";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -21,10 +22,12 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }
 
 interface PostQueueProps {
   plan: Plan;
+  brand?: Brand | null;
   compact?: boolean;
 }
 
-export default function PostQueue({ plan, compact = false }: PostQueueProps) {
+export default function PostQueue({ plan, brand, compact = false }: PostQueueProps) {
+  const times = getBrandPostingTimes(brand ?? {});
   const sortedPosts = [...plan.posts].sort(
     (a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
   );
@@ -56,7 +59,7 @@ export default function PostQueue({ plan, compact = false }: PostQueueProps) {
                   {formatDateLabel(nextPost.scheduledAt)}
                 </span>
                 <span className="text-[11px] text-muted-foreground">
-                  {nextPost.timeSlot === "evening" ? "7:00 PM" : "11:00 AM"}
+                  {getTimeLabel(nextPost.timeSlot, times)}
                 </span>
               </div>
               <p className="text-[12px] text-muted-foreground mt-0.5 line-clamp-2">
@@ -122,7 +125,7 @@ export default function PostQueue({ plan, compact = false }: PostQueueProps) {
                     {formatDateLabel(post.scheduledAt)}
                   </span>
                   <span className="text-[11px] text-muted-foreground">
-                    {post.timeSlot === "evening" ? "7 PM" : "11 AM"}
+                    {getTimeShort(post.timeSlot, times)}
                   </span>
                   <StatusPill status={post.status} />
                 </div>

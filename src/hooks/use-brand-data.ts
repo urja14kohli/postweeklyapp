@@ -28,6 +28,7 @@ export interface Post {
   status: string;
   hook: string | null;
   queuedAt: string | null;
+  parkedAt: string | null;
   publishedAt: string | null;
   igMediaId: string | null;
   instagramPermalink: string | null;
@@ -83,6 +84,18 @@ export interface Brand {
   onboardingCompletedAt: string | null;
   postingFrequency: string;
   postingGoal: string | null;
+  postingMorningHour?: number;
+  postingMorningMinute?: number;
+  postingEveningHour?: number;
+  postingEveningMinute?: number;
+}
+
+export interface ParsedPostingSchedule {
+  frequency: string;
+  postingMorningHour: number;
+  postingMorningMinute: number;
+  postingEveningHour: number | null;
+  postingEveningMinute: number | null;
 }
 
 export interface WebsiteIngestionResult {
@@ -131,8 +144,18 @@ export function useUpdateBrand(brandId: string | undefined) {
       api.patch<Brand>(`/api/brands/${brandId}`, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["brands"] });
-      toast.success("Brand updated");
+      toast.success("Posting rhythm updated");
     },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+export function useParsePostingSchedule(brandId: string | undefined) {
+  return useMutation({
+    mutationFn: (prompt: string) =>
+      api.post<ParsedPostingSchedule>(`/api/brands/${brandId}/parse-posting-schedule`, {
+        prompt,
+      }),
     onError: (e: Error) => toast.error(e.message),
   });
 }
@@ -307,8 +330,19 @@ export function useDeletePlan(brandId: string | undefined) {
 export function useUpdatePost() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ postId, data }: { postId: string; data: { caption?: string; status?: string } }) =>
-      api.patch<Post>(`/api/posts/${postId}`, data),
+    mutationFn: ({
+      postId,
+      data,
+    }: {
+      postId: string;
+      data: {
+        caption?: string;
+        status?: string;
+        park?: boolean;
+        scheduledAt?: string;
+        timeSlot?: string;
+      };
+    }) => api.patch<Post>(`/api/posts/${postId}`, data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["plan"] });
       qc.invalidateQueries({ queryKey: ["plans"] });
@@ -319,12 +353,40 @@ export function useUpdatePost() {
 
 export type RegenerateMode = "caption" | "image" | "both";
 
+function patchPostInPlans(plans: Plan[] | undefined, updated: Post): Plan[] | undefined {
+  if (!plans) return plans;
+  return plans.map((plan) => ({
+    ...plan,
+    posts: plan.posts.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)),
+  }));
+}
+
 export function useRegeneratePost() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ postId, mode }: { postId: string; mode: RegenerateMode }) =>
-      api.post<Post>(`/api/posts/${postId}/rewrite`, { mode }),
-    onSuccess: (_data, { mode }) => {
+    mutationFn: ({
+      postId,
+      mode,
+      instructions,
+    }: {
+      postId: string;
+      mode: RegenerateMode;
+      instructions?: string;
+    }) =>
+      api.post<Post>(
+        `/api/posts/${postId}/rewrite`,
+        { mode, instructions: instructions?.trim() || undefined },
+        { timeoutMs: 240_000 }
+      ),
+    onSuccess: (updated, { mode }) => {
+      qc.setQueriesData<Plan[]>({ queryKey: ["plans"] }, (old) => patchPostInPlans(old, updated));
+      qc.setQueriesData<Plan | null>({ queryKey: ["plan", "current"] }, (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          posts: old.posts.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)),
+        };
+      });
       qc.invalidateQueries({ queryKey: ["plan"] });
       qc.invalidateQueries({ queryKey: ["plans"] });
       const label =
@@ -333,7 +395,7 @@ export function useRegeneratePost() {
         "Post recreated";
       toast.success(label);
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e: Error) => toast.error(e.message || "Failed to recreate post"),
   });
 }
 

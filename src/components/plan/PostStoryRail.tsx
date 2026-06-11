@@ -39,7 +39,7 @@ export default function PostStoryRail({ posts, activeIndex, onSelect, className 
   return (
     <nav
       aria-label="Post navigation"
-      className={cn("flex shrink-0 flex-col items-center justify-center gap-3", className)}
+      className={cn("flex flex-col items-center gap-3", className)}
     >
       {posts.map((post, index) => {
         const isActive = index === activeIndex;
@@ -59,7 +59,11 @@ export default function PostStoryRail({ posts, activeIndex, onSelect, className 
           >
             <div className="h-11 w-11 overflow-hidden rounded-full bg-card ring-2 ring-background">
               {post.imageUrl ? (
-                <img src={post.imageUrl} alt="" className="h-full w-full object-cover" />
+                <img
+                  src={`${post.imageUrl}${post.imageUrl.includes("?") ? "&" : "?"}v=${post.updatedAt}`}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
               ) : (
                 <div className="flex h-full w-full items-center justify-center bg-secondary text-[11px] font-semibold text-muted-foreground">
                   {fallback}

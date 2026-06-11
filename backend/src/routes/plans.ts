@@ -55,11 +55,26 @@ type PlanWithPosts = {
   posts: { scheduledAt: Date; timeSlot: string; status: string }[];
 };
 
-function isPlanBatchComplete(plan: PlanWithPosts): boolean {
+type BrandPostingTimes = {
+  postingMorningHour: number;
+  postingMorningMinute: number;
+  postingEveningHour: number;
+  postingEveningMinute: number;
+};
+
+const DEFAULT_BRAND_TIMES: BrandPostingTimes = {
+  postingMorningHour: DEFAULT_TIMES.morning.hour,
+  postingMorningMinute: DEFAULT_TIMES.morning.minute,
+  postingEveningHour: DEFAULT_TIMES.evening.hour,
+  postingEveningMinute: DEFAULT_TIMES.evening.minute,
+};
+
+function isPlanBatchComplete(plan: PlanWithPosts, brandTimes = DEFAULT_BRAND_TIMES): boolean {
   const slots = buildSchedule(
     plan.startDate,
     plan.frequency as Frequency,
-    plan.weeks
+    plan.weeks,
+    brandTimes
   );
   return slots.every((slot) => {
     const post = plan.posts.find(
@@ -99,7 +114,7 @@ type BrandWithProducts = {
 };
 
 async function generatePlanPosts(
-  brand: BrandWithProducts,
+  brand: BrandWithProducts & BrandPostingTimes,
   planId: string,
   weekStart: Date,
   frequency: Frequency,
@@ -113,7 +128,12 @@ async function generatePlanPosts(
     throw new Error("NO_PRODUCTS");
   }
 
-  const slots = buildSchedule(weekStart, frequency, weeks);
+  const slots = buildSchedule(weekStart, frequency, weeks, {
+    postingMorningHour: brand.postingMorningHour,
+    postingMorningMinute: brand.postingMorningMinute,
+    postingEveningHour: brand.postingEveningHour,
+    postingEveningMinute: brand.postingEveningMinute,
+  });
   const totalPosts = slots.length;
   const productAssignment = distributeProducts(
     totalPosts,
@@ -209,7 +229,12 @@ interface ScheduleSlot {
   timeSlot: "morning" | "evening";
 }
 
-function buildSchedule(startDate: Date, frequency: Frequency, weeks: number): ScheduleSlot[] {
+function buildSchedule(
+  startDate: Date,
+  frequency: Frequency,
+  weeks: number,
+  brandTimes: BrandPostingTimes = DEFAULT_BRAND_TIMES
+): ScheduleSlot[] {
   const slots: ScheduleSlot[] = [];
   const days = FREQUENCY_DAYS[frequency];
   const isTwiceDaily = frequency === "twice_daily";
@@ -220,12 +245,12 @@ function buildSchedule(startDate: Date, frequency: Frequency, weeks: number): Sc
       date.setDate(date.getDate() + w * 7 + ((dayOfWeek - 1 + 7) % 7));
 
       const morning = new Date(date);
-      morning.setHours(DEFAULT_TIMES.morning.hour, DEFAULT_TIMES.morning.minute, 0, 0);
+      morning.setHours(brandTimes.postingMorningHour, brandTimes.postingMorningMinute, 0, 0);
       slots.push({ date: morning, timeSlot: "morning" });
 
       if (isTwiceDaily) {
         const evening = new Date(date);
-        evening.setHours(DEFAULT_TIMES.evening.hour, DEFAULT_TIMES.evening.minute, 0, 0);
+        evening.setHours(brandTimes.postingEveningHour, brandTimes.postingEveningMinute, 0, 0);
         slots.push({ date: evening, timeSlot: "evening" });
       }
     }
@@ -568,7 +593,13 @@ plans.post("/:brandId/generate-next-batch", async (c) => {
     return c.json({ error: { message: "No plans yet", code: "NO_PLANS" } }, 400);
   }
 
-  const incomplete = allPlans.find((p) => !isPlanBatchComplete(p));
+  const brandTimes: BrandPostingTimes = {
+    postingMorningHour: brand.postingMorningHour,
+    postingMorningMinute: brand.postingMorningMinute,
+    postingEveningHour: brand.postingEveningHour,
+    postingEveningMinute: brand.postingEveningMinute,
+  };
+  const incomplete = allPlans.find((p) => !isPlanBatchComplete(p, brandTimes));
   if (incomplete) {
     return c.json(
       {

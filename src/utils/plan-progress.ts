@@ -18,7 +18,7 @@ export function getPlanProgressSummary(plan: Plan): PlanProgressSummary {
   const inQueue = plan.posts.filter((p) => p.status === "scheduled").length;
   const posted = plan.posts.filter((p) => p.status === "published").length;
   const approved = plan.posts.filter((p) => p.status === "approved").length;
-  const toReview = plan.posts.filter((p) => p.status === "draft").length;
+  const toReview = plan.posts.filter((p) => p.status === "draft" && !p.parkedAt).length;
 
   const filledSlots = slots.filter(
     (s) =>

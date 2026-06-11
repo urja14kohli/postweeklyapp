@@ -9,7 +9,9 @@ function sortPlansAsc(plans: Plan[]): Plan[] {
 }
 
 function needsReview(plan: Plan): boolean {
-  return plan.posts.some((p) => p.status === "draft" || p.status === "approved");
+  return plan.posts.some(
+    (p) => (p.status === "draft" && !p.parkedAt) || p.status === "approved"
+  );
 }
 
 function isIncomplete(plan: Plan): boolean {

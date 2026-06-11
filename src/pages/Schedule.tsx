@@ -4,34 +4,33 @@ import { CalendarDays, List, Loader2 } from "lucide-react";
 import { useActiveBrand } from "@/hooks/use-brand-data";
 import { useSchedulePosts } from "@/hooks/useSchedulePosts";
 import ScheduleCalendar from "@/components/plan/ScheduleCalendar";
-import ScheduleQueue from "@/components/plan/ScheduleQueue";
-import { formatPostingFrequency } from "@/utils/plan-progress";
+import PostingRhythmPanel from "@/components/plan/PostingRhythmPanel";
+import { formatRhythmSummary } from "@/utils/schedule";
 import { cn } from "@/lib/utils";
-import type { ScheduleStatusTab } from "@/utils/schedule";
 
 type ScheduleView = "calendar" | "queue";
 
-const STATUS_TABS: { id: ScheduleStatusTab; label: string }[] = [
-  { id: "scheduled", label: "Scheduled" },
-  { id: "drafts", label: "Drafts" },
-  { id: "posted", label: "Posted" },
-];
-
 export default function SchedulePage() {
   const { brand } = useActiveBrand();
-  const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<ScheduleStatusTab>("scheduled");
-  const [viewMode, setViewMode] = useState<ScheduleView>("calendar");
-  const { plans, isLoading, counts, filteredPosts, slots, allPosts } = useSchedulePosts(
-    brand?.id,
-    activeTab
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [viewMode, setViewMode] = useState<ScheduleView>(() =>
+    searchParams.get("view") === "queue" ? "queue" : "calendar"
   );
+  const { plans, isLoading, calendarPosts, nextScheduledPost, brandTimes, slots } =
+    useSchedulePosts(brand?.id, brand);
 
   useEffect(() => {
-    if (searchParams.get("view") === "queue") {
-      setViewMode("queue");
-    }
+    setViewMode(searchParams.get("view") === "queue" ? "queue" : "calendar");
   }, [searchParams]);
+
+  function switchView(mode: ScheduleView) {
+    setViewMode(mode);
+    if (mode === "queue") {
+      setSearchParams({ view: "queue" }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  }
 
   if (!brand) return null;
 
@@ -55,13 +54,9 @@ export default function SchedulePage() {
   }
 
   const brandInitial = brand.name.charAt(0).toUpperCase();
-  const cadenceLabel = formatPostingFrequency(brand.postingFrequency);
-
-  function tabCount(tab: ScheduleStatusTab): number {
-    if (tab === "scheduled") return counts.scheduled;
-    if (tab === "drafts") return counts.drafts;
-    return counts.posted;
-  }
+  const cadenceLabel = brandTimes
+    ? formatRhythmSummary(brand.postingFrequency, brandTimes)
+    : "";
 
   return (
     <div className="space-y-5">
@@ -69,7 +64,9 @@ export default function SchedulePage() {
         <div>
           <h1 className="text-xl font-semibold">Schedule</h1>
           <p className="text-[13px] text-muted-foreground mt-0.5">
-            {cadenceLabel} · your rolling posting queue
+            {viewMode === "calendar"
+              ? `${cadenceLabel} · scheduled & posted`
+              : `${cadenceLabel} · posting rhythm`}
           </p>
         </div>
 
@@ -80,7 +77,7 @@ export default function SchedulePage() {
           ].map((v) => (
             <button
               key={v.id}
-              onClick={() => setViewMode(v.id)}
+              onClick={() => switchView(v.id)}
               className={cn(
                 "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-medium transition-all",
                 viewMode === v.id
@@ -95,55 +92,29 @@ export default function SchedulePage() {
         </div>
       </div>
 
-      <div className="flex items-center gap-1 border-b border-border/40">
-        {STATUS_TABS.map((tab) => {
-          const count = tabCount(tab.id);
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={cn(
-                "relative px-4 py-2.5 text-[12px] font-medium transition-colors",
-                activeTab === tab.id
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {tab.label}
-              {count > 0 && (
-                <span className="ml-1 text-muted-foreground">({count})</span>
-              )}
-              {activeTab === tab.id && (
-                <span className="absolute bottom-0 left-4 right-4 h-0.5 rounded-full bg-foreground" />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
       {viewMode === "calendar" ? (
-        filteredPosts.length === 0 ? (
+        calendarPosts.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <p className="text-[14px] font-medium text-muted-foreground">
-              No {activeTab} posts
+              No scheduled or posted content yet
+            </p>
+            <p className="mt-1 text-[12px] text-muted-foreground">
+              Approve posts on Plan and add them to your queue
             </p>
           </div>
         ) : (
           <ScheduleCalendar
             brandId={brand.id}
-            posts={filteredPosts}
+            posts={calendarPosts}
             brandName={brand.name}
             brandInitial={brandInitial}
           />
         )
       ) : (
-        <ScheduleQueue
-          brandId={brand.id}
-          tab={activeTab}
-          brandName={brand.name}
-          brandInitial={brandInitial}
+        <PostingRhythmPanel
+          brand={brand}
+          nextScheduled={nextScheduledPost ?? null}
           slots={slots}
-          allPosts={allPosts}
         />
       )}
     </div>

@@ -3,19 +3,29 @@ const BASE = import.meta.env.VITE_BACKEND_URL || "";
 type ApiResponse<T> = { data: T };
 type ApiError = { error: { message: string; code: string } };
 
+type RequestOptions = RequestInit & { timeoutMs?: number };
+
 class ApiClient {
   private async request<T>(
     path: string,
-    options: RequestInit = {}
+    options: RequestOptions = {}
   ): Promise<T> {
+    const { timeoutMs, ...fetchOptions } = options;
+    const controller = timeoutMs ? new AbortController() : undefined;
+    const timeoutId =
+      controller &&
+      setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
     const res = await fetch(`${BASE}${path}`, {
-      ...options,
+      ...fetchOptions,
+      signal: controller?.signal,
       credentials: "include",
       headers: {
-        ...(options.body instanceof FormData
+        ...(fetchOptions.body instanceof FormData
           ? {}
           : { "Content-Type": "application/json" }),
-        ...options.headers,
+        ...fetchOptions.headers,
       },
     });
 
@@ -27,16 +37,25 @@ class ApiClient {
     }
 
     return (json as ApiResponse<T>).data;
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        throw new Error("Request timed out. Image generation can take a few minutes — try again.");
+      }
+      throw err;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
   }
 
   get<T>(path: string) {
     return this.request<T>(path);
   }
 
-  post<T>(path: string, body?: unknown) {
+  post<T>(path: string, body?: unknown, options?: { timeoutMs?: number }) {
     return this.request<T>(path, {
       method: "POST",
       body: body ? JSON.stringify(body) : undefined,
+      ...options,
     });
   }
 

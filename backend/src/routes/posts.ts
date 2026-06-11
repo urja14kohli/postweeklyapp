@@ -49,15 +49,30 @@ posts.patch("/:postId", async (c) => {
     return c.json({ error: { message: "Invalid input", code: "VALIDATION_ERROR" } }, 400);
   }
 
-  const data: Record<string, unknown> = { ...parsed.data };
+  const { park, ...rest } = parsed.data;
+  const data: Record<string, unknown> = { ...rest };
   if (data.caption !== undefined) data.caption = sanitizeCaption(data.caption as string);
+  if (parsed.data.scheduledAt !== undefined) {
+    data.scheduledAt = new Date(parsed.data.scheduledAt);
+  }
 
   if (parsed.data.status !== undefined) {
     if (parsed.data.status === "scheduled" && post.status !== "scheduled") {
       data.queuedAt = post.queuedAt ?? new Date();
+      data.parkedAt = null;
     } else if (parsed.data.status !== "scheduled" && post.status === "scheduled") {
       data.queuedAt = null;
     }
+    if (parsed.data.status === "approved") {
+      data.parkedAt = null;
+    }
+    if (parsed.data.status === "draft" && post.status === "scheduled") {
+      data.parkedAt = new Date();
+    }
+  }
+
+  if (parsed.data.park) {
+    data.parkedAt = new Date();
   }
 
   const updated = await prisma.post.update({
@@ -86,10 +101,14 @@ posts.post("/:postId/rewrite", async (c) => {
   if (!post) return c.json({ error: { message: "Post not found", code: "NOT_FOUND" } }, 404);
 
   let mode: "caption" | "image" | "both" = "both";
+  let instructions: string | undefined;
   try {
     const body = await c.req.json().catch(() => ({}));
     const parsed = regeneratePostSchema.safeParse(body);
-    if (parsed.success) mode = parsed.data.mode;
+    if (parsed.success) {
+      mode = parsed.data.mode;
+      instructions = parsed.data.instructions?.trim() || undefined;
+    }
   } catch {
     // default both
   }
@@ -137,6 +156,7 @@ RULES:
 - ${avoidList}
 - Write in ${brand.languageStyle || "English"}, natural for ${brand.brandLocation || "the brand's region"}
 - Write a completely different angle from the original
+${instructions ? `\nUSER INSTRUCTIONS (follow carefully):\n${instructions}` : ""}
 
 Write only the caption.`;
 
@@ -171,10 +191,38 @@ Write only the caption.`;
         post.product?.description || "",
         post.category as PostCategory,
         brand.tone,
-        referenceImage
+        referenceImage,
+        instructions
       );
 
       if (newImageUrl) updateData.imageUrl = newImageUrl;
+    }
+
+    const needsCaption = mode === "caption" || mode === "both";
+    const needsImage = mode === "image" || mode === "both";
+
+    if (needsCaption && !updateData.caption) {
+      return c.json(
+        { error: { message: "Caption generation failed. Try again or add instructions.", code: "AI_ERROR" } },
+        500
+      );
+    }
+    if (needsImage && !updateData.imageUrl) {
+      return c.json(
+        {
+          error: {
+            message: "Image generation failed. Check your product photo and try again with specific instructions.",
+            code: "AI_ERROR",
+          },
+        },
+        500
+      );
+    }
+    if (Object.keys(updateData).length === 0) {
+      return c.json(
+        { error: { message: "Nothing was regenerated. Please try again.", code: "AI_ERROR" } },
+        500
+      );
     }
 
     const updated = await prisma.post.update({

@@ -1,16 +1,20 @@
 import { useMemo } from "react";
-import { usePlans } from "@/hooks/use-brand-data";
+import { usePlans, type Brand } from "@/hooks/use-brand-data";
 import {
-  filterPostsByTab,
+  getCalendarPosts,
   getPostsForDay,
   buildSlotsForPlans,
   sortPostsBySchedule,
-  type ScheduleStatusTab,
-  type SlotEntry,
+  getBrandPostingTimes,
+  findNextScheduledPost,
 } from "@/utils/schedule";
 
-export function useSchedulePosts(brandId: string | undefined, tab: ScheduleStatusTab) {
+export function useSchedulePosts(brandId: string | undefined, brand: Brand | null) {
   const { data: plans, isLoading } = usePlans(brandId);
+  const brandTimes = useMemo(
+    () => (brand ? getBrandPostingTimes(brand) : undefined),
+    [brand]
+  );
 
   const sortedPlans = useMemo(
     () =>
@@ -27,40 +31,23 @@ export function useSchedulePosts(brandId: string | undefined, tab: ScheduleStatu
     return sortPostsBySchedule(merged);
   }, [sortedPlans]);
 
-  const filteredPosts = useMemo(
-    () => filterPostsByTab(allPosts, tab),
-    [allPosts, tab]
+  const calendarPosts = useMemo(() => getCalendarPosts(allPosts), [allPosts]);
+
+  const slots = useMemo(
+    () =>
+      sortedPlans.length > 0 && brandTimes
+        ? buildSlotsForPlans(sortedPlans, brandTimes)
+        : [],
+    [sortedPlans, brandTimes]
   );
 
-  const counts = useMemo(
-    () => ({
-      scheduled: filterPostsByTab(allPosts, "scheduled").length,
-      drafts: filterPostsByTab(allPosts, "drafts").length,
-      posted: filterPostsByTab(allPosts, "posted").length,
-    }),
+  const nextScheduledPost = useMemo(
+    () => findNextScheduledPost(allPosts),
     [allPosts]
   );
 
-  const slots = useMemo(
-    () => (sortedPlans.length > 0 ? buildSlotsForPlans(sortedPlans) : []),
-    [sortedPlans]
-  );
-
   function postsForDay(date: Date) {
-    return getPostsForDay(filteredPosts, date);
-  }
-
-  function slotsForTab(): SlotEntry[] {
-    if (sortedPlans.length === 0) return [];
-    return slots
-      .map((slot) => ({
-        ...slot,
-        post: slot.post && filterPostsByTab([slot.post], tab).length > 0 ? slot.post : null,
-      }))
-      .filter((slot) => {
-        if (tab === "drafts") return !slot.post;
-        return slot.post !== null;
-      });
+    return getPostsForDay(calendarPosts, date);
   }
 
   return {
@@ -68,10 +55,10 @@ export function useSchedulePosts(brandId: string | undefined, tab: ScheduleStatu
     brandId,
     isLoading,
     allPosts,
-    filteredPosts,
-    counts,
+    calendarPosts,
     slots,
+    nextScheduledPost,
     postsForDay,
-    slotsForTab,
+    brandTimes,
   };
 }

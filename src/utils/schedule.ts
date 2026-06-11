@@ -1,5 +1,6 @@
 import { format, parseISO, isSameDay } from "date-fns";
-import type { Plan, Post } from "@/hooks/use-brand-data";
+import type { Brand, Plan, Post } from "@/hooks/use-brand-data";
+import { formatPostingFrequency } from "@/utils/plan-progress";
 
 export const FREQUENCY_DAYS: Record<string, number[]> = {
   "3_per_week": [1, 3, 5],
@@ -8,43 +9,92 @@ export const FREQUENCY_DAYS: Record<string, number[]> = {
   twice_daily: [0, 1, 2, 3, 4, 5, 6],
 };
 
-export const DEFAULT_TIMES = {
-  morning: { hour: 11, minute: 0, label: "11:00 AM", short: "11 AM" },
-  evening: { hour: 19, minute: 0, label: "7:00 PM", short: "7 PM" },
-} as const;
+export const FREQUENCY_LABELS: Record<string, string> = {
+  "3_per_week": "3 posts/week",
+  "5_per_week": "5 posts/week",
+  daily: "Daily",
+  twice_daily: "Twice daily",
+};
 
-export function getTimeLabel(timeSlot: string): string {
-  return timeSlot === "evening" ? DEFAULT_TIMES.evening.label : DEFAULT_TIMES.morning.label;
+export interface BrandPostingTimes {
+  postingMorningHour: number;
+  postingMorningMinute: number;
+  postingEveningHour: number;
+  postingEveningMinute: number;
 }
 
-export function getTimeShort(timeSlot: string): string {
-  return timeSlot === "evening" ? DEFAULT_TIMES.evening.short : DEFAULT_TIMES.morning.short;
+export const DEFAULT_BRAND_TIMES: BrandPostingTimes = {
+  postingMorningHour: 11,
+  postingMorningMinute: 0,
+  postingEveningHour: 19,
+  postingEveningMinute: 0,
+};
+
+export function getBrandPostingTimes(brand: Partial<BrandPostingTimes>): BrandPostingTimes {
+  return {
+    postingMorningHour: brand.postingMorningHour ?? DEFAULT_BRAND_TIMES.postingMorningHour,
+    postingMorningMinute: brand.postingMorningMinute ?? DEFAULT_BRAND_TIMES.postingMorningMinute,
+    postingEveningHour: brand.postingEveningHour ?? DEFAULT_BRAND_TIMES.postingEveningHour,
+    postingEveningMinute: brand.postingEveningMinute ?? DEFAULT_BRAND_TIMES.postingEveningMinute,
+  };
 }
 
-export type ScheduleStatusTab = "scheduled" | "drafts" | "posted";
+export function formatTimeFromParts(hour: number, minute: number): string {
+  const date = new Date();
+  date.setHours(hour, minute, 0, 0);
+  return format(date, "h:mm a");
+}
 
-export function filterPostsByTab(posts: Post[], tab: ScheduleStatusTab): Post[] {
-  switch (tab) {
-    case "scheduled":
-      return posts.filter((p) => p.status === "scheduled");
-    case "drafts":
-      return posts.filter((p) => p.status === "draft" || p.status === "approved");
-    case "posted":
-      return posts.filter((p) => p.status === "published");
-    default:
-      return posts;
+export function getTimeLabel(
+  timeSlot: string,
+  times: BrandPostingTimes | Partial<BrandPostingTimes> = DEFAULT_BRAND_TIMES
+): string {
+  const resolved = getBrandPostingTimes(times);
+  if (timeSlot === "evening") {
+    return formatTimeFromParts(resolved.postingEveningHour, resolved.postingEveningMinute);
   }
+  return formatTimeFromParts(resolved.postingMorningHour, resolved.postingMorningMinute);
 }
 
-export function formatQueueSlot(post: Post): string {
+export function getTimeShort(timeSlot: string, times: BrandPostingTimes = DEFAULT_BRAND_TIMES): string {
+  return getTimeLabel(timeSlot, times).replace(":00", "");
+}
+
+export function getCalendarPosts(posts: Post[]): Post[] {
+  return posts.filter((p) => p.status === "scheduled" || p.status === "published");
+}
+
+export function isParkedDraft(post: Post): boolean {
+  return post.status === "draft" && post.parkedAt != null;
+}
+
+export function isReviewPost(post: Post): boolean {
+  if (post.status === "approved") return true;
+  if (post.status === "draft" && !post.parkedAt) return true;
+  return false;
+}
+
+export function getReviewPosts(posts: Post[]): Post[] {
+  return posts.filter(isReviewPost);
+}
+
+export function getSavedPosts(posts: Post[]): Post[] {
+  return posts.filter(isParkedDraft);
+}
+
+export function formatQueueSlot(post: Post, times?: BrandPostingTimes): string {
   const dateLabel = format(parseISO(post.scheduledAt), "EEEE, MMM d");
-  const timeLabel = getTimeLabel(post.timeSlot);
+  const timeLabel = getTimeLabel(post.timeSlot, times);
   return `${dateLabel} at ${timeLabel}`;
 }
 
-export function formatScheduledForCopy(post: Post): string {
+export function formatScheduledForCopy(
+  post: Post,
+  timesOrBrand?: BrandPostingTimes | Partial<BrandPostingTimes>
+): string {
+  const times = timesOrBrand ? getBrandPostingTimes(timesOrBrand) : DEFAULT_BRAND_TIMES;
   const dateLabel = format(parseISO(post.scheduledAt), "EEEE, MMM d");
-  const timeLabel = getTimeLabel(post.timeSlot).replace(":00", "");
+  const timeLabel = getTimeLabel(post.timeSlot, times).replace(":00", "");
   return `${dateLabel} · ${timeLabel}`;
 }
 
@@ -76,7 +126,111 @@ export interface SlotEntry {
   post: Post | null;
 }
 
-export function buildSlotsForPlan(plan: Plan): SlotEntry[] {
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export function formatRhythmDayRange(frequency: string): string {
+  switch (frequency) {
+    case "3_per_week":
+      return "Mon, Wed, Fri";
+    case "5_per_week":
+      return "Mon–Fri";
+    case "daily":
+    case "twice_daily":
+      return "Every day";
+    default:
+      return "";
+  }
+}
+
+export function getConfiguredSlotLabels(
+  frequency: string,
+  times: BrandPostingTimes = DEFAULT_BRAND_TIMES
+): string[] {
+  const days = FREQUENCY_DAYS[frequency] || FREQUENCY_DAYS["5_per_week"];
+  const isTwiceDaily = frequency === "twice_daily";
+  const labels: string[] = [];
+
+  for (const dayOfWeek of days) {
+    const dayName = DAY_NAMES[((dayOfWeek - 1 + 7) % 7)];
+    labels.push(`${dayName} ${getTimeLabel("morning", times)}`);
+    if (isTwiceDaily) {
+      labels.push(`${dayName} ${getTimeLabel("evening", times)}`);
+    }
+  }
+
+  return labels;
+}
+
+export interface RhythmSlotLabel {
+  dayOfWeek: number;
+  timeSlot: "morning" | "evening";
+  dayLabel: string;
+  timeLabel: string;
+}
+
+export function buildRhythmSlots(
+  frequency: string,
+  brand: Partial<BrandPostingTimes> & { postingFrequency?: string }
+): RhythmSlotLabel[] {
+  const times = getBrandPostingTimes(brand);
+  const days = FREQUENCY_DAYS[frequency] || FREQUENCY_DAYS["5_per_week"];
+  const isTwiceDaily = frequency === "twice_daily";
+  const slots: RhythmSlotLabel[] = [];
+
+  for (const dayOfWeek of days) {
+    const dayName = DAY_NAMES[((dayOfWeek - 1 + 7) % 7)];
+    slots.push({
+      dayOfWeek,
+      timeSlot: "morning",
+      dayLabel: dayName,
+      timeLabel: getTimeLabel("morning", times),
+    });
+    if (isTwiceDaily) {
+      slots.push({
+        dayOfWeek,
+        timeSlot: "evening",
+        dayLabel: dayName,
+        timeLabel: getTimeLabel("evening", times),
+      });
+    }
+  }
+
+  return slots;
+}
+
+function formatRhythmSummaryFromParts(
+  frequency: string,
+  times: BrandPostingTimes = DEFAULT_BRAND_TIMES
+): string {
+  const freqLabel = formatPostingFrequency(frequency);
+  const dayRange = formatRhythmDayRange(frequency);
+  const primaryTime = getTimeLabel("morning", times);
+
+  if (frequency === "twice_daily") {
+    const eveningTime = getTimeLabel("evening", times);
+    return `${freqLabel} · ${dayRange} · ${primaryTime} & ${eveningTime}`;
+  }
+
+  return `${freqLabel} · ${dayRange} · ${primaryTime}`;
+}
+
+export function formatRhythmSummary(
+  frequencyOrBrand: string | (Partial<BrandPostingTimes> & { postingFrequency?: string }),
+  times?: BrandPostingTimes
+): string {
+  if (typeof frequencyOrBrand === "string") {
+    return formatRhythmSummaryFromParts(frequencyOrBrand, times);
+  }
+  return formatRhythmSummaryFromParts(
+    frequencyOrBrand.postingFrequency ?? "5_per_week",
+    getBrandPostingTimes(frequencyOrBrand)
+  );
+}
+
+export function buildSlotsForPlan(
+  plan: Plan,
+  brandTimes: BrandPostingTimes = DEFAULT_BRAND_TIMES
+): SlotEntry[] {
   const days = FREQUENCY_DAYS[plan.frequency] || FREQUENCY_DAYS["5_per_week"];
   const isTwiceDaily = plan.frequency === "twice_daily";
   const startDate = parseISO(plan.startDate);
@@ -88,18 +242,20 @@ export function buildSlotsForPlan(plan: Plan): SlotEntry[] {
       date.setDate(date.getDate() + w * 7 + ((dayOfWeek - 1 + 7) % 7));
 
       const morning = new Date(date);
-      morning.setHours(DEFAULT_TIMES.morning.hour, DEFAULT_TIMES.morning.minute, 0, 0);
-      const morningPost = plan.posts.find(
-        (p) => isSameDay(parseISO(p.scheduledAt), morning) && p.timeSlot === "morning"
-      ) ?? null;
+      morning.setHours(brandTimes.postingMorningHour, brandTimes.postingMorningMinute, 0, 0);
+      const morningPost =
+        plan.posts.find(
+          (p) => isSameDay(parseISO(p.scheduledAt), morning) && p.timeSlot === "morning"
+        ) ?? null;
       slots.push({ date: morning, timeSlot: "morning", post: morningPost });
 
       if (isTwiceDaily) {
         const evening = new Date(date);
-        evening.setHours(DEFAULT_TIMES.evening.hour, DEFAULT_TIMES.evening.minute, 0, 0);
-        const eveningPost = plan.posts.find(
-          (p) => isSameDay(parseISO(p.scheduledAt), evening) && p.timeSlot === "evening"
-        ) ?? null;
+        evening.setHours(brandTimes.postingEveningHour, brandTimes.postingEveningMinute, 0, 0);
+        const eveningPost =
+          plan.posts.find(
+            (p) => isSameDay(parseISO(p.scheduledAt), evening) && p.timeSlot === "evening"
+          ) ?? null;
         slots.push({ date: evening, timeSlot: "evening", post: eveningPost });
       }
     }
@@ -114,9 +270,96 @@ export function sortPostsBySchedule(posts: Post[]): Post[] {
   );
 }
 
-export function buildSlotsForPlans(plans: Plan[]): SlotEntry[] {
+export function buildSlotsForPlans(
+  plans: Plan[],
+  brandTimes: BrandPostingTimes = DEFAULT_BRAND_TIMES
+): SlotEntry[] {
   const sorted = [...plans].sort(
     (a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime()
   );
-  return sorted.flatMap((plan) => buildSlotsForPlan(plan));
+  return sorted.flatMap((plan) => buildSlotsForPlan(plan, brandTimes));
+}
+
+export function buildSlotsForHorizon(
+  brand: Pick<Brand, "postingFrequency"> & Partial<BrandPostingTimes>,
+  plans: Plan[],
+  daysAhead = 42
+): SlotEntry[] {
+  const frequency = brand.postingFrequency ?? "5_per_week";
+  const brandTimes = getBrandPostingTimes(brand);
+  const days = FREQUENCY_DAYS[frequency] || FREQUENCY_DAYS["5_per_week"];
+  const isTwiceDaily = frequency === "twice_daily";
+  const allPosts = plans.flatMap((p) => p.posts);
+
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const slots: SlotEntry[] = [];
+
+  for (let d = 0; d < daysAhead; d++) {
+    const date = new Date(startOfToday);
+    date.setDate(date.getDate() + d);
+    const dayOfWeek = date.getDay();
+
+    if (!days.includes(dayOfWeek)) continue;
+
+    const morning = new Date(date);
+    morning.setHours(brandTimes.postingMorningHour, brandTimes.postingMorningMinute, 0, 0);
+    const morningPost =
+      allPosts.find(
+        (p) => isSameDay(parseISO(p.scheduledAt), morning) && p.timeSlot === "morning"
+      ) ?? null;
+    slots.push({ date: morning, timeSlot: "morning", post: morningPost });
+
+    if (isTwiceDaily) {
+      const evening = new Date(date);
+      evening.setHours(brandTimes.postingEveningHour, brandTimes.postingEveningMinute, 0, 0);
+      const eveningPost =
+        allPosts.find(
+          (p) => isSameDay(parseISO(p.scheduledAt), evening) && p.timeSlot === "evening"
+        ) ?? null;
+      slots.push({ date: evening, timeSlot: "evening", post: eveningPost });
+    }
+  }
+
+  return slots.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+export function getUpcomingSlots(slots: SlotEntry[], limit?: number): SlotEntry[] {
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const upcoming = slots.filter((s) => s.date >= startOfToday);
+  return limit !== undefined ? upcoming.slice(0, limit) : upcoming;
+}
+
+export function groupSlotsByDay(
+  slots: SlotEntry[]
+): { date: Date; slots: SlotEntry[] }[] {
+  const groups: { date: Date; slots: SlotEntry[] }[] = [];
+  for (const slot of slots) {
+    const last = groups[groups.length - 1];
+    if (last && isSameDay(last.date, slot.date)) {
+      last.slots.push(slot);
+    } else {
+      groups.push({ date: slot.date, slots: [slot] });
+    }
+  }
+  return groups;
+}
+
+export function formatQueueDayLabel(date: Date): string {
+  const today = new Date();
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (isSameDay(date, today)) return "Today";
+  if (isSameDay(date, tomorrow)) return "Tomorrow";
+  return format(date, "EEEE · MMM d");
+}
+
+export function findNextScheduledPost(posts: Post[]): Post | null {
+  const now = Date.now();
+  const scheduled = posts
+    .filter((p) => p.status === "scheduled")
+    .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+  return scheduled.find((p) => new Date(p.scheduledAt).getTime() >= now) ?? scheduled[0] ?? null;
 }

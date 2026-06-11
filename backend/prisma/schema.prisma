@@ -100,8 +100,12 @@ model Brand {
   onboardingCompletedAt DateTime? // null = show onboarding; set on finish
 
   // Posting cadence (set at onboarding, drives all future batches)
-  postingFrequency String  @default("5_per_week")
-  postingGoal      String?
+  postingFrequency     String @default("5_per_week")
+  postingGoal          String?
+  postingMorningHour   Int    @default(11)
+  postingMorningMinute Int    @default(0)
+  postingEveningHour   Int    @default(19)
+  postingEveningMinute Int    @default(0)
 
   user                user                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   products            Product[]
@@ -159,6 +163,7 @@ model Post {
   status             String    @default("draft")
   hook               String?
   queuedAt           DateTime?
+  parkedAt           DateTime?
   publishedAt        DateTime?
   igMediaId          String?
   instagramPermalink String?
