@@ -126,7 +126,7 @@ export default function AppLayout() {
       <main className="flex-1 pl-[220px]">
         {/* Top bar with back button */}
         {showBackButton && (
-          <div className="sticky top-0 z-20 border-b border-border/40 bg-background/95 backdrop-blur-sm px-8 py-3">
+          <div className="sticky top-0 z-20 border-b border-border/40 bg-background/95 backdrop-blur-sm px-5 py-3">
             <button
               onClick={() => navigate(-1)}
               className="flex items-center gap-1 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
@@ -136,7 +136,7 @@ export default function AppLayout() {
             </button>
           </div>
         )}
-        <div className="mx-auto max-w-5xl px-8 py-8">
+        <div className="px-5 py-6">
           <Outlet />
         </div>
       </main>

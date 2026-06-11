@@ -124,7 +124,7 @@ export default function PostStack({
       ref={containerRef}
       className={cn(
         "flex h-full w-full flex-col",
-        queuePanelOpen ? "items-start justify-start" : "flex-1 items-center"
+        queuePanelOpen ? "items-start justify-start" : "flex-1 items-start"
       )}
     >
       <div

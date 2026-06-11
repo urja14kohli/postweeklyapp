@@ -6,8 +6,36 @@ import { getRandomHooks } from "../utils/hooks.js";
 import { generateText } from "../utils/llm.js";
 import { generatePostImage } from "../utils/image-generation.js";
 import { sanitizeCaption } from "../utils/caption.js";
+import { getPostImageFile } from "../utils/post-image.js";
 
 const posts = new Hono();
+
+async function servePostImage(postId: string) {
+  const post = await prisma.post.findUnique({
+    where: { id: postId },
+    select: { imageUrl: true },
+  });
+  if (!post?.imageUrl) return null;
+
+  const file = getPostImageFile(post.imageUrl);
+  if (!file) return null;
+
+  return new Response(Bun.file(file.filePath), {
+    headers: {
+      "Content-Type": file.mime,
+      "Cache-Control": "public, max-age=300",
+    },
+  });
+}
+
+// Public image endpoint for Instagram media fetch (no auth — post id is unguessable)
+posts.get("/:postId/image", async (c) => {
+  const response = await servePostImage(c.req.param("postId"));
+  if (!response) {
+    return c.json({ error: { message: "Image not found", code: "NOT_FOUND" } }, 404);
+  }
+  return response;
+});
 
 async function getUser(c: any) {
   const session = await auth.api.getSession({ headers: c.req.raw.headers });

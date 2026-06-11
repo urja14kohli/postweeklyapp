@@ -25,6 +25,22 @@ app.use(
 
 app.use("/uploads/*", serveStatic({ root: "../public" }));
 
+app.get("/robots.txt", (c) =>
+  c.text(
+    [
+      "User-agent: facebookexternalhit",
+      "Allow: /",
+      "",
+      "User-agent: *",
+      "Disallow: /api/auth/",
+      "Allow: /api/posts/",
+      "Allow: /uploads/",
+    ].join("\n"),
+    200,
+    { "Content-Type": "text/plain" }
+  )
+);
+
 app.on(["POST", "GET"], "/api/auth/**", (c) => auth.handler(c.req.raw));
 
 app.route("/api/brands", brands);

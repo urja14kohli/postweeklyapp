@@ -245,10 +245,10 @@ export default function PlanPage() {
             />
           </div>
           {queuePanelPost ? (
-            <div className="grid min-w-0 flex-1 grid-cols-2 items-start gap-3">
+            <div className="flex min-w-0 flex-1 items-start gap-4">
               <div
                 ref={postColumnRef}
-                className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-background p-4"
+                className="flex w-full max-w-[420px] shrink-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-background p-4"
               >
                 <PostStack
                   posts={reviewPosts}
@@ -267,6 +267,7 @@ export default function PlanPage() {
                 focusPost={queuePanelPost}
                 onClose={() => setQueuePanelPostId(null)}
                 style={splitHeight > 0 ? { height: splitHeight } : undefined}
+                className="min-w-0 flex-1"
               />
             </div>
           ) : (

@@ -23,6 +23,7 @@ interface PlanQueueSidePanelProps {
   onClose: () => void;
   onQueueSuccess?: () => void;
   style?: CSSProperties;
+  className?: string;
 }
 
 function slotKey(slot: SlotEntry): string {
@@ -60,7 +61,7 @@ function findSlotForPost(slots: SlotEntry[], post: Post): SlotEntry | null {
 function formatScheduleFooter(date: Date, timeSlot: string, brand: Brand): string {
   const times = getBrandPostingTimes(brand);
   const time = getTimeLabel(timeSlot, times);
-  return `${time} — ${format(date, "MMM d")} (${format(date, "EEE")})`;
+  return `${time} · ${format(date, "MMM d")} (${format(date, "EEE")})`;
 }
 
 export default function PlanQueueSidePanel({
@@ -70,6 +71,7 @@ export default function PlanQueueSidePanel({
   onClose,
   onQueueSuccess,
   style,
+  className,
 }: PlanQueueSidePanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef<HTMLButtonElement>(null);
@@ -174,7 +176,10 @@ export default function PlanQueueSidePanel({
   return (
     <aside
       style={style}
-      className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-background"
+      className={cn(
+        "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-background",
+        className
+      )}
     >
       <div ref={headerRef} className="relative shrink-0 space-y-2.5 border-b border-border/40 px-4 py-3">
         <EditQueueChat

@@ -3,7 +3,7 @@ import { prisma } from "../db.js";
 import { auth } from "../auth.js";
 import { env } from "../env.js";
 import { sanitizeCaption } from "../utils/caption.js";
-import { toAbsoluteAssetUrl } from "../utils/public-url.js";
+import { getPublishImageUrl, verifyPublishImageUrl } from "../utils/public-url.js";
 
 const instagram = new Hono();
 
@@ -15,6 +15,89 @@ async function getUser(c: any) {
 
 function getAccessToken(igConn: { accessToken: string; fbPageToken: string | null }) {
   return igConn.accessToken;
+}
+
+const IG_GRAPH = "https://graph.instagram.com/v21.0";
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function waitForIgContainer(
+  containerId: string,
+  token: string,
+  maxWaitMs = 90_000
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const started = Date.now();
+
+  while (Date.now() - started < maxWaitMs) {
+    const res = await fetch(
+      `${IG_GRAPH}/${containerId}?fields=status_code&access_token=${token}`
+    );
+    const data = (await res.json()) as {
+      status_code?: string;
+      error?: { message?: string };
+    };
+
+    if (data.error) {
+      return { ok: false, message: data.error.message || "Failed to check media status" };
+    }
+
+    const status = data.status_code;
+    if (status === "FINISHED" || status === "PUBLISHED") {
+      // Instagram often needs a few seconds after FINISHED before publish works.
+      await sleep(3000);
+      return { ok: true };
+    }
+    if (status === "ERROR" || status === "EXPIRED") {
+      return {
+        ok: false,
+        message: `Instagram could not process the image (${status}). Try regenerating the image.`,
+      };
+    }
+
+    await sleep(2000);
+  }
+
+  return {
+    ok: false,
+    message: "Instagram is still processing the image — wait a moment and try Post now again.",
+  };
+}
+
+async function publishIgContainer(
+  igUserId: string,
+  containerId: string,
+  token: string
+): Promise<{ id?: string; error?: { message?: string; error_user_msg?: string; error_subcode?: number } }> {
+  const maxAttempts = 4;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const publishRes = await fetch(`${IG_GRAPH}/${igUserId}/media_publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        creation_id: containerId,
+        access_token: token,
+      }),
+    });
+    const publishData = (await publishRes.json()) as {
+      id?: string;
+      error?: { message?: string; error_user_msg?: string; error_subcode?: number };
+    };
+
+    if (publishData.id) return publishData;
+
+    const isNotReady = publishData.error?.error_subcode === 2207027;
+    if (isNotReady && attempt < maxAttempts - 1) {
+      await sleep(3000);
+      continue;
+    }
+
+    return publishData;
+  }
+
+  return { error: { message: "Failed to publish post" } };
 }
 
 async function fetchIgProfile(accessToken: string) {
@@ -267,13 +350,20 @@ instagram.post("/publish/:postId", async (c) => {
 
   const token = getAccessToken(igConn);
 
-  const imageUrl = toAbsoluteAssetUrl(post.imageUrl);
+  if (!post.imageUrl) {
+    return c.json(
+      { error: { message: "This post has no image to publish.", code: "NO_IMAGE" } },
+      400
+    );
+  }
+
+  const imageUrl = getPublishImageUrl(post.id);
   if (!imageUrl) {
     return c.json(
       {
         error: {
           message:
-            "Post image must be publicly accessible. Keep your tunnel running and set INSTAGRAM_REDIRECT_URI to your tunnel URL.",
+            "Set PUBLIC_BASE_URL (or INSTAGRAM_REDIRECT_URI) to your public HTTPS tunnel URL so Instagram can fetch the post image.",
           code: "NO_PUBLIC_IMAGE_URL",
         },
       },
@@ -281,14 +371,20 @@ instagram.post("/publish/:postId", async (c) => {
     );
   }
 
+  const verification = await verifyPublishImageUrl(imageUrl, post.imageUrl);
+  if (!verification.ok) {
+    return c.json({ error: { message: verification.message, code: "IMAGE_NOT_REACHABLE" } }, 400);
+  }
+
   try {
     const containerRes = await fetch(
-      `https://graph.instagram.com/v21.0/${igConn.igUserId}/media`,
+      `${IG_GRAPH}/${igConn.igUserId}/media`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           image_url: imageUrl,
+          media_type: "IMAGE",
           caption: sanitizeCaption(post.caption),
           access_token: token,
         }),
@@ -297,27 +393,33 @@ instagram.post("/publish/:postId", async (c) => {
     const containerData = (await containerRes.json()) as any;
 
     if (!containerData.id) {
-      console.error("Container creation failed:", containerData);
-      const igMsg = containerData.error?.message || "Failed to create media container";
-      return c.json({ error: { message: igMsg, code: "IG_ERROR" } }, 500);
+      console.error("Container creation failed:", containerData, "image_url:", imageUrl);
+      const igErr = containerData.error;
+      const igMsg =
+        igErr?.error_user_msg ||
+        igErr?.message ||
+        "Failed to create media container";
+      const hint =
+        igErr?.error_subcode === 2207052
+          ? " Instagram could not download the image — confirm PUBLIC_BASE_URL points to your HTTPS tunnel and the tunnel is running."
+          : "";
+      return c.json({ error: { message: `${igMsg}${hint}`, code: "IG_ERROR" } }, 500);
     }
 
-    const publishRes = await fetch(
-      `https://graph.instagram.com/v21.0/${igConn.igUserId}/media_publish`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          creation_id: containerData.id,
-          access_token: token,
-        }),
-      }
-    );
-    const publishData = (await publishRes.json()) as any;
+    const containerId = containerData.id as string;
+    const ready = await waitForIgContainer(containerId, token);
+    if (!ready.ok) {
+      return c.json({ error: { message: ready.message, code: "IG_NOT_READY" } }, 500);
+    }
+
+    const publishData = await publishIgContainer(igConn.igUserId, containerId, token);
 
     if (!publishData.id) {
       console.error("Publish failed:", publishData);
-      const igMsg = publishData.error?.message || "Failed to publish post";
+      const igMsg =
+        publishData.error?.error_user_msg ||
+        publishData.error?.message ||
+        "Failed to publish post";
       return c.json({ error: { message: igMsg, code: "IG_ERROR" } }, 500);
     }
 
