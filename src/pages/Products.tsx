@@ -4,6 +4,68 @@ import { Plus, ArrowRight, Calendar, Pencil } from "lucide-react";
 import { useActiveBrand, useProducts, useCurrentPlan, type Product } from "@/hooks/use-brand-data";
 import AddProductModal from "@/components/products/AddProductModal";
 
+function ProductRow({ product, onEdit }: { product: Product; onEdit: () => void }) {
+  const [mainImage, ...otherImages] = product.images;
+
+  return (
+    <button
+      type="button"
+      onClick={onEdit}
+      className="group w-full overflow-hidden rounded-2xl border border-border/60 bg-card p-4 text-left transition-all hover:border-border hover:shadow-sm sm:p-5"
+    >
+      <div className="flex items-start gap-3 sm:gap-4">
+        <div className="flex w-[34%] shrink-0 flex-col sm:w-[32%]">
+          <div className="relative aspect-[5/6] w-full overflow-hidden rounded-xl bg-secondary">
+            {mainImage ? (
+              <img
+                src={mainImage.url}
+                alt={product.name}
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center text-[13px] text-muted-foreground">
+                No image
+              </div>
+            )}
+            <div className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-background/90 opacity-0 shadow-sm transition-opacity group-hover:opacity-100">
+              <Pencil className="h-3 w-3 text-muted-foreground" />
+            </div>
+          </div>
+          <h3 className="mt-3 px-1 text-center font-display text-[17px] font-bold leading-snug tracking-tight text-foreground sm:text-[18px]">
+            {product.name}
+          </h3>
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          {otherImages.length > 0 ? (
+            <div className="flex aspect-[66/32] w-full gap-3 sm:gap-4">
+              {otherImages.map((image) => (
+                <div
+                  key={image.id}
+                  className="min-w-0 flex-1 overflow-hidden rounded-xl bg-secondary"
+                >
+                  <img src={image.url} alt="" className="h-full w-full object-cover" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex aspect-[66/32] w-full items-center justify-center rounded-xl border border-dashed border-border/60 bg-secondary/40 px-4">
+              <p className="text-[12px] text-muted-foreground">No additional images</p>
+            </div>
+          )}
+          {product.description ? (
+            <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
+              {product.description}
+            </p>
+          ) : (
+            <p className="mt-3 text-[13px] italic text-muted-foreground/60">No description</p>
+          )}
+        </div>
+      </div>
+    </button>
+  );
+}
+
 export default function Products() {
   const navigate = useNavigate();
   const { brand } = useActiveBrand();
@@ -28,7 +90,7 @@ export default function Products() {
   const hasPlan = !!currentPlan;
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-7xl px-6 sm:px-10 lg:px-14 space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold">Products</h1>
@@ -83,39 +145,13 @@ export default function Products() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <div className="space-y-5">
           {products?.map((product) => (
-            <button
+            <ProductRow
               key={product.id}
-              type="button"
-              onClick={() => openEditModal(product)}
-              className="group overflow-hidden rounded-2xl border border-border/60 bg-card text-left transition-all hover:shadow-sm hover:border-border"
-            >
-              <div className="relative aspect-square overflow-hidden bg-secondary">
-                {product.images[0] ? (
-                  <img
-                    src={product.images[0].url}
-                    alt={product.name}
-                    className="h-full w-full object-cover transition-transform group-hover:scale-[1.03]"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center text-[13px] text-muted-foreground">
-                    No image
-                  </div>
-                )}
-                <div className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-background/90 opacity-0 shadow-sm transition-opacity group-hover:opacity-100">
-                  <Pencil className="h-3 w-3 text-muted-foreground" />
-                </div>
-              </div>
-              <div className="p-3.5">
-                <h3 className="text-[14px] font-medium">{product.name}</h3>
-                {product.description && (
-                  <p className="mt-0.5 text-[12px] text-muted-foreground line-clamp-2">
-                    {product.description}
-                  </p>
-                )}
-              </div>
-            </button>
+              product={product}
+              onEdit={() => openEditModal(product)}
+            />
           ))}
         </div>
       )}
