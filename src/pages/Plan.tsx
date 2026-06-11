@@ -236,15 +236,15 @@ export default function PlanPage() {
       </div>
 
       {activePlan && reviewPosts.length > 0 && (
-        <div className="flex w-full items-start gap-3">
-          <div className="flex w-14 shrink-0 items-center justify-center self-stretch">
-            <PostStoryRail
-              posts={reviewPosts}
-              activeIndex={Math.min(activeIndex, reviewPosts.length - 1)}
-              onSelect={setActiveIndex}
-            />
-          </div>
-          {queuePanelPost ? (
+        queuePanelPost ? (
+          <div className="flex w-full items-start gap-3">
+            <div className="flex w-14 shrink-0 items-center justify-center self-stretch">
+              <PostStoryRail
+                posts={reviewPosts}
+                activeIndex={Math.min(activeIndex, reviewPosts.length - 1)}
+                onSelect={setActiveIndex}
+              />
+            </div>
             <div className="flex min-w-0 flex-1 items-start gap-4">
               <div
                 ref={postColumnRef}
@@ -270,18 +270,29 @@ export default function PlanPage() {
                 className="min-w-0 flex-1"
               />
             </div>
-          ) : (
-            <PostStack
-              posts={reviewPosts}
-              activeIndex={Math.min(activeIndex, reviewPosts.length - 1)}
-              onIndexChange={setActiveIndex}
-              brandName={brand.name}
-              brandInitial={brandInitial}
-              brandId={brand.id}
-              onApproved={(post) => setQueuePanelPostId(post.id)}
-            />
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="flex w-full justify-center">
+            <div className="flex items-start gap-3">
+              <div className="flex w-14 shrink-0 items-center justify-center self-stretch">
+                <PostStoryRail
+                  posts={reviewPosts}
+                  activeIndex={Math.min(activeIndex, reviewPosts.length - 1)}
+                  onSelect={setActiveIndex}
+                />
+              </div>
+              <PostStack
+                posts={reviewPosts}
+                activeIndex={Math.min(activeIndex, reviewPosts.length - 1)}
+                onIndexChange={setActiveIndex}
+                brandName={brand.name}
+                brandInitial={brandInitial}
+                brandId={brand.id}
+                onApproved={(post) => setQueuePanelPostId(post.id)}
+              />
+            </div>
+          </div>
+        )
       )}
 
       {activePlan && reviewPosts.length === 0 && savedPosts.length === 0 && (
