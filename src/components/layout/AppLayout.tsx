@@ -2,6 +2,7 @@ import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { LayoutDashboard, CalendarDays, LayoutGrid, Package, User, ChevronLeft, LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useActiveBrand } from "@/hooks/use-brand-data";
+import { useSocialStatus } from "@/hooks/useInstagramConnection";
 import { signOut, useAuthState } from "@/lib/auth-client";
 import { useEffect, useState, useRef } from "react";
 import BrandOnboarding from "@/components/brand/BrandOnboarding";
@@ -21,7 +22,9 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { brand, isLoading } = useActiveBrand();
+  const { data: socialStatus } = useSocialStatus(brand?.id);
   const { user } = useAuthState();
+  const brandAvatarUrl = socialStatus?.instagram.profilePictureUrl ?? brand?.logoUrl ?? null;
   const [signingOut, setSigningOut] = useState(false);
 
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -74,9 +77,9 @@ export default function AppLayout() {
       {/* Sidebar — collapsed by default, expands on hover */}
       <aside className="group fixed left-0 top-0 z-30 flex h-full w-14 flex-col overflow-hidden border-r border-border/60 bg-card transition-[width,box-shadow] duration-300 ease-in-out hover:w-[220px] hover:shadow-lg">
         {/* Logo */}
-        <div className="flex items-center justify-center gap-2.5 px-3 py-5 group-hover:justify-start group-hover:px-5">
+        <div className="flex items-center justify-center py-5 group-hover:justify-start group-hover:gap-2.5 group-hover:px-5">
           <img src="/postweekly-logo.png" alt="postweekly" className="h-7 w-7 shrink-0 rounded-lg" />
-          <span className={cn("text-[14px] font-semibold tracking-tight text-foreground", labelReveal)}>
+          <span className={cn("hidden text-[14px] font-semibold tracking-tight text-foreground group-hover:inline", labelReveal)}>
             postweekly
           </span>
         </div>
@@ -109,13 +112,21 @@ export default function AppLayout() {
         {/* Brand + account at bottom */}
         <div className="space-y-3 border-t border-border/60 px-2 py-4 group-hover:px-4">
           <div className="flex items-center justify-center gap-2.5 group-hover:justify-start">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[12px] font-bold text-primary">
-              {brand.name.charAt(0).toUpperCase()}
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/10">
+              {brandAvatarUrl ? (
+                <img src={brandAvatarUrl} alt={brand.name} className="h-full w-full object-cover" />
+              ) : (
+                <span className="text-[12px] font-bold text-primary">
+                  {brand.name.charAt(0).toUpperCase()}
+                </span>
+              )}
             </div>
             <div className={cn("min-w-0", labelReveal)}>
               <p className="truncate text-[12px] font-medium text-foreground">{brand.name}</p>
               <p className="truncate text-[10px] text-muted-foreground">
-                {user?.email || brand.brandVibe || "Brand"}
+                {socialStatus?.instagram.connected && socialStatus.instagram.username
+                  ? `@${socialStatus.instagram.username}`
+                  : user?.email || brand.brandVibe || "Brand"}
               </p>
             </div>
           </div>
