@@ -4,8 +4,6 @@ import {
   Loader2,
   Upload,
   ChevronDown,
-  ImageIcon,
-  Type,
   X,
 } from "lucide-react";
 import type { Post } from "@/hooks/use-brand-data";
@@ -13,29 +11,9 @@ import type { RegenerateMode } from "@/hooks/use-brand-data";
 import { useUpdatePost, useRegeneratePost, useActiveBrand } from "@/hooks/use-brand-data";
 import { usePublishPost, useSocialStatus } from "@/hooks/useInstagramConnection";
 import { formatScheduledForCopy, type BrandPostingTimes } from "@/utils/schedule";
+import { REGENERATE_LABELS, REGENERATE_MODES } from "./regenerate-labels";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-
-const REGENERATE_LABELS: Record<
-  RegenerateMode,
-  { title: string; placeholder: string; icon: typeof Type }
-> = {
-  caption: {
-    title: "New caption",
-    placeholder: "Shorter, more playful. Mention the 7-fragrance set…",
-    icon: Type,
-  },
-  image: {
-    title: "New image",
-    placeholder: "Dark moody background, gold accents, close-up…",
-    icon: ImageIcon,
-  },
-  both: {
-    title: "Recreate both",
-    placeholder: "Warmer lifestyle shot. Caption about gifting…",
-    icon: RefreshCw,
-  },
-};
 
 interface PostActionDockProps {
   post: Post;
@@ -200,11 +178,7 @@ export default function PostActionDock({
 
   if (scheduled && post.status === "scheduled") {
     if (hideSchedulingActions) {
-      return (
-        <p className={cn("text-[12px] text-muted-foreground", className)}>
-          Scheduled for posting on {slotCopy}
-        </p>
-      );
+      return null;
     }
     return (
       <div className={cn("flex flex-col gap-2", className)}>
@@ -254,11 +228,7 @@ export default function PostActionDock({
 
   if (approved) {
     if (hideSchedulingActions) {
-      return (
-        <p className={cn("text-[12px] text-muted-foreground", className)}>
-          Scheduled for {slotCopy}
-        </p>
-      );
+      return null;
     }
     return (
       <div className={cn("flex flex-col gap-2", className)}>
@@ -359,24 +329,18 @@ export default function PostActionDock({
 
           {menuOpen && !regeneratePost.isPending && !promptMode && (
             <div className="absolute bottom-full left-0 right-0 z-30 mb-1 rounded-xl border border-border/60 bg-card py-1 shadow-lg">
-              <button
-                onClick={() => openPrompt("caption")}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11px] hover:bg-secondary/50"
-              >
-                <Type className="h-3 w-3 text-muted-foreground" /> New caption
-              </button>
-              <button
-                onClick={() => openPrompt("image")}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11px] hover:bg-secondary/50"
-              >
-                <ImageIcon className="h-3 w-3 text-muted-foreground" /> New image
-              </button>
-              <button
-                onClick={() => openPrompt("both")}
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11px] hover:bg-secondary/50"
-              >
-                <RefreshCw className="h-3 w-3 text-muted-foreground" /> Recreate both
-              </button>
+              {REGENERATE_MODES.map((mode) => {
+                const { title, icon: Icon } = REGENERATE_LABELS[mode];
+                return (
+                  <button
+                    key={mode}
+                    onClick={() => openPrompt(mode)}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[11px] hover:bg-secondary/50"
+                  >
+                    <Icon className="h-3 w-3 text-muted-foreground" /> {title}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

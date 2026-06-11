@@ -351,9 +351,10 @@ export function formatQueueDayLabel(date: Date): string {
   const today = new Date();
   const tomorrow = new Date(today);
   tomorrow.setDate(tomorrow.getDate() + 1);
-  if (isSameDay(date, today)) return "Today";
-  if (isSameDay(date, tomorrow)) return "Tomorrow";
-  return format(date, "EEEE · MMM d");
+  const datePart = format(date, "MMM d");
+  if (isSameDay(date, today)) return `Today · ${datePart}`;
+  if (isSameDay(date, tomorrow)) return `Tomorrow · ${datePart}`;
+  return `${format(date, "EEEE")} · ${datePart}`;
 }
 
 export function findNextScheduledPost(posts: Post[]): Post | null {

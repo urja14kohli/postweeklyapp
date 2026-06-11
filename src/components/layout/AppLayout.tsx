@@ -14,6 +14,9 @@ const navItems = [
   { to: "/profile", label: "Profile", icon: User },
 ];
 
+const labelReveal =
+  "max-w-0 overflow-hidden whitespace-nowrap opacity-0 transition-all duration-300 group-hover:max-w-[160px] group-hover:opacity-100";
+
 export default function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -68,62 +71,69 @@ export default function AppLayout() {
         />
       )}
 
-      {/* Sidebar */}
-      <aside className="fixed left-0 top-0 z-30 flex h-full w-[220px] flex-col border-r border-border/60 bg-card">
+      {/* Sidebar — collapsed by default, expands on hover */}
+      <aside className="group fixed left-0 top-0 z-30 flex h-full w-14 flex-col overflow-hidden border-r border-border/60 bg-card transition-[width,box-shadow] duration-300 ease-in-out hover:w-[220px] hover:shadow-lg">
         {/* Logo */}
-        <div className="flex items-center gap-2.5 px-5 py-5">
-          <img src="/postweekly-logo.png" alt="postweekly" className="h-7 w-7 rounded-lg" />
-          <span className="text-[14px] font-semibold tracking-tight text-foreground">postweekly</span>
+        <div className="flex items-center justify-center gap-2.5 px-3 py-5 group-hover:justify-start group-hover:px-5">
+          <img src="/postweekly-logo.png" alt="postweekly" className="h-7 w-7 shrink-0 rounded-lg" />
+          <span className={cn("text-[14px] font-semibold tracking-tight text-foreground", labelReveal)}>
+            postweekly
+          </span>
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 px-3 pt-2">
+        <nav className="flex-1 px-2 pt-2 group-hover:px-3">
           <div className="space-y-0.5">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
+                title={item.label}
                 className={({ isActive }) =>
                   cn(
-                    "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all",
+                    "mx-auto flex h-10 w-10 items-center justify-center rounded-xl text-[13px] font-medium transition-all",
+                    "group-hover:mx-0 group-hover:h-auto group-hover:w-full group-hover:justify-start group-hover:gap-3 group-hover:px-3 group-hover:py-2.5",
                     isActive
                       ? "bg-foreground text-background"
-                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+                      : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
                   )
                 }
               >
-                <item.icon className="h-4 w-4" />
-                {item.label}
+                <item.icon className="h-4 w-4 shrink-0" />
+                <span className={cn("hidden group-hover:inline", labelReveal)}>{item.label}</span>
               </NavLink>
             ))}
           </div>
         </nav>
 
         {/* Brand + account at bottom */}
-        <div className="border-t border-border/60 px-4 py-4 space-y-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-[12px] font-bold text-primary">
+        <div className="space-y-3 border-t border-border/60 px-2 py-4 group-hover:px-4">
+          <div className="flex items-center justify-center gap-2.5 group-hover:justify-start">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[12px] font-bold text-primary">
               {brand.name.charAt(0).toUpperCase()}
             </div>
-            <div className="min-w-0">
-              <p className="text-[12px] font-medium text-foreground truncate">{brand.name}</p>
-              <p className="text-[10px] text-muted-foreground truncate">{user?.email || brand.brandVibe || "Brand"}</p>
+            <div className={cn("min-w-0", labelReveal)}>
+              <p className="truncate text-[12px] font-medium text-foreground">{brand.name}</p>
+              <p className="truncate text-[10px] text-muted-foreground">
+                {user?.email || brand.brandVibe || "Brand"}
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={handleSignOut}
             disabled={signingOut}
-            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground disabled:opacity-50"
+            title="Sign out"
+            className="flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground disabled:opacity-50 group-hover:justify-start"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            {signingOut ? "Signing out..." : "Sign out"}
+            <LogOut className="h-3.5 w-3.5 shrink-0" />
+            <span className={labelReveal}>{signingOut ? "Signing out..." : "Sign out"}</span>
           </button>
         </div>
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 pl-[220px]">
+      <main className="flex-1 pl-14">
         {/* Top bar with back button */}
         {showBackButton && (
           <div className="sticky top-0 z-20 border-b border-border/40 bg-background/95 backdrop-blur-sm px-5 py-3">

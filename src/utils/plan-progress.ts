@@ -53,6 +53,61 @@ export function isWeekComplete(summary: PlanProgressSummary): boolean {
   return summary.totalSlots > 0 && summary.filledSlots === summary.totalSlots;
 }
 
+export function getPlanPageHeading(summary: PlanProgressSummary): {
+  title: string;
+  subtitle: string;
+} {
+  const { toReview, totalSlots, filledSlots, approved, inQueue, posted } = summary;
+
+  if (filledSlots === totalSlots && totalSlots > 0) {
+    return {
+      title: "All scheduled",
+      subtitle: posted > 0
+        ? `${posted} live · ${inQueue} waiting to publish`
+        : "Your posts are queued and ready to go.",
+    };
+  }
+
+  if (toReview > 0) {
+    return {
+      title: `${totalSlots} posts, made for you`,
+      subtitle: "Hover any post and tap Approve to keep it.",
+    };
+  }
+
+  if (approved > 0 && inQueue === 0 && posted === 0) {
+    return {
+      title: `${approved} post${approved !== 1 ? "s" : ""} ready to schedule`,
+      subtitle: "Hover and tap Schedule to pick when each one goes live.",
+    };
+  }
+
+  if (approved > 0) {
+    return {
+      title: "Your posts",
+      subtitle: [
+        inQueue > 0 ? `${inQueue} scheduled` : null,
+        approved > 0 ? `${approved} need a time slot` : null,
+        posted > 0 ? `${posted} posted` : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  }
+
+  if (inQueue > 0) {
+    return {
+      title: "Your posts",
+      subtitle: `${inQueue} of ${totalSlots} scheduled${posted > 0 ? ` · ${posted} already live` : ""}.`,
+    };
+  }
+
+  return {
+    title: `${totalSlots} posts, made for you`,
+    subtitle: formatPlanProgressSubtitle(summary),
+  };
+}
+
 export function getBatchLabel(startDate: string): string {
   const date = parseISO(startDate);
   if (isThisWeek(date, { weekStartsOn: 1 })) return "This week";

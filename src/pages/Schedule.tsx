@@ -36,7 +36,7 @@ export default function SchedulePage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-24">
+      <div className="flex items-center justify-center px-10 py-24 sm:px-16">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
@@ -44,7 +44,7 @@ export default function SchedulePage() {
 
   if (plans.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 text-center">
+      <div className="flex flex-col items-center justify-center px-10 py-24 text-center sm:px-16">
         <p className="text-[16px] font-semibold">No plan yet</p>
         <p className="mt-1.5 text-[13px] text-muted-foreground max-w-[280px]">
           Create a content plan first to see your schedule
@@ -59,7 +59,7 @@ export default function SchedulePage() {
     : "";
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-4 px-10 sm:px-16">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold">Schedule</h1>

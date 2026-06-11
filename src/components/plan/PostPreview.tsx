@@ -11,6 +11,9 @@ interface PostPreviewProps {
   headerName?: string;
   captionHandle?: string;
   className?: string;
+  onImageLoad?: () => void;
+  /** Fits inside a fixed-height panel — image scales down instead of forcing a square */
+  compact?: boolean;
 }
 
 export default function PostPreview({
@@ -22,6 +25,8 @@ export default function PostPreview({
   headerName,
   captionHandle,
   className,
+  onImageLoad,
+  compact = false,
 }: PostPreviewProps) {
   const approved = post.status === "approved";
   const scheduled = post.status === "scheduled";
@@ -34,11 +39,12 @@ export default function PostPreview({
     <div
       className={cn(
         "overflow-hidden rounded-2xl border bg-card transition-all",
+        compact && "flex h-full min-h-0 w-full flex-col",
         published ? "border-pink-200/60" : scheduled ? "border-blue-200/60" : approved ? "border-green-200" : "border-border/60",
         className
       )}
     >
-      <div className="flex items-center px-3.5 py-2.5">
+      <div className={cn("flex items-center px-3.5 py-2.5", compact && "shrink-0")}>
         <div className="flex items-center gap-2.5">
           <div className="h-8 w-8 shrink-0 overflow-hidden rounded-full ring-2 ring-border/40">
             {profilePictureUrl ? (
@@ -55,19 +61,25 @@ export default function PostPreview({
             )}
           </div>
           <div className="min-w-0">
-            <p className="truncate text-[12px] font-semibold leading-tight">
+            <p className={cn("truncate font-semibold leading-tight", compact ? "text-[13px]" : "text-[12px]")}>
               {displayHeader}
             </p>
           </div>
         </div>
       </div>
 
-      <div className="relative aspect-square overflow-hidden bg-secondary">
+      <div
+        className={cn(
+          "relative overflow-hidden bg-secondary",
+          compact ? "min-h-0 w-full flex-1 basis-0" : "aspect-square"
+        )}
+      >
         {post.imageUrl ? (
           <img
             src={`${post.imageUrl}${post.imageUrl.includes("?") ? "&" : "?"}v=${post.updatedAt}`}
             alt=""
             className="h-full w-full object-cover"
+            onLoad={onImageLoad}
           />
         ) : (
           <div className="flex h-full items-center justify-center text-[13px] text-muted-foreground">
@@ -76,7 +88,7 @@ export default function PostPreview({
         )}
       </div>
 
-      <div className="flex items-center justify-between px-3.5 py-2.5">
+      <div className={cn("flex items-center justify-between px-3.5 py-2.5", compact && "shrink-0")}>
         <div className="flex items-center gap-4">
           <Heart className="h-5 w-5 text-foreground/70" />
           <MessageCircle className="h-5 w-5 text-foreground/70" />
@@ -85,8 +97,13 @@ export default function PostPreview({
         <Bookmark className="h-5 w-5 text-foreground/70" />
       </div>
 
-      <div className="px-3.5 pb-3">
-        <p className="text-[12px] leading-relaxed">
+      <div
+        className={cn(
+          "px-3.5 pb-3.5",
+          compact && "max-h-[34%] shrink-0 overflow-y-auto overscroll-contain pt-0.5"
+        )}
+      >
+        <p className={cn("leading-relaxed", compact ? "text-[14px] leading-[1.45]" : "text-[12px]")}>
           <span className="font-semibold">{displayHandle} </span>
           {post.caption}
         </p>

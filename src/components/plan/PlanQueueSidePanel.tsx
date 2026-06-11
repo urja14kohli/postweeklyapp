@@ -1,5 +1,5 @@
 import { useMemo, useRef, useEffect, useState, useCallback, type CSSProperties } from "react";
-import { format, parseISO, isSameDay } from "date-fns";
+import { parseISO, isSameDay } from "date-fns";
 import { X, Loader2, Upload } from "lucide-react";
 import type { Brand, Plan, Post } from "@/hooks/use-brand-data";
 import { useUpdatePost } from "@/hooks/use-brand-data";
@@ -60,8 +60,8 @@ function findSlotForPost(slots: SlotEntry[], post: Post): SlotEntry | null {
 
 function formatScheduleFooter(date: Date, timeSlot: string, brand: Brand): string {
   const times = getBrandPostingTimes(brand);
-  const time = getTimeLabel(timeSlot, times);
-  return `${time} · ${format(date, "MMM d")} (${format(date, "EEE")})`;
+  const time = getTimeLabel(timeSlot, times).replace(":00", "");
+  return `${formatQueueDayLabel(date)} · ${time}`;
 }
 
 export default function PlanQueueSidePanel({
@@ -237,11 +237,8 @@ export default function PlanQueueSidePanel({
           <div className="space-y-5">
             {grouped.map(({ date, slots: daySlots }) => (
               <section key={date.toISOString()}>
-                <h3 className="mb-2.5 text-[12px] font-semibold leading-none tracking-tight">
-                  <span className="text-foreground">{formatQueueDayLabel(date)}</span>
-                  <span className="ml-1.5 font-normal text-muted-foreground">
-                    {format(date, "MMM-d")}
-                  </span>
+                <h3 className="mb-2.5 text-[12px] font-semibold leading-none tracking-tight text-foreground">
+                  {formatQueueDayLabel(date)}
                 </h3>
                 <div className="space-y-2">
                   {daySlots.map((slot) => {
@@ -259,7 +256,8 @@ export default function PlanQueueSidePanel({
                         onClick={() => handleSelectSlot(slot)}
                         disabled={!selectable}
                         className={cn(
-                          "w-full rounded-xl border px-4 py-2.5 text-center text-[13px] font-medium tabular-nums tracking-tight transition-all",
+                          "w-full rounded-xl border px-4 py-2.5 text-[13px] font-medium tracking-tight transition-all",
+                          post ? "text-left" : "text-center tabular-nums",
                           isSelected
                             ? "border-[#2b6fd4] bg-background text-foreground shadow-[0_0_0_1px_#2b6fd4]"
                             : post
@@ -268,7 +266,27 @@ export default function PlanQueueSidePanel({
                           !selectable && "cursor-not-allowed opacity-40"
                         )}
                       >
-                        {timeLabel}
+                        {post ? (
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="w-11 shrink-0 tabular-nums">{timeLabel}</span>
+                            {post.imageUrl ? (
+                              <img
+                                src={`${post.imageUrl}${post.imageUrl.includes("?") ? "&" : "?"}v=${post.updatedAt}`}
+                                alt=""
+                                className="h-7 w-7 shrink-0 rounded-md object-cover"
+                              />
+                            ) : (
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-secondary text-[9px] text-muted-foreground">
+                                —
+                              </span>
+                            )}
+                            <span className="min-w-0 flex-1 truncate text-[11px] font-normal">
+                              {post.caption}
+                            </span>
+                          </span>
+                        ) : (
+                          timeLabel
+                        )}
                       </button>
                     );
                   })}

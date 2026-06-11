@@ -97,9 +97,6 @@ export default function PostingRhythmPanel({
             <div key={date.toISOString()}>
               <p className="mb-2.5 text-[12px] font-semibold text-foreground/80">
                 {formatQueueDayLabel(date)}
-                <span className="ml-2 font-normal text-muted-foreground">
-                  {format(date, "MMM d")}
-                </span>
               </p>
               <div className="space-y-2">
                 {daySlots.map((slot, i) => {
