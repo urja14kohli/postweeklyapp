@@ -22,7 +22,10 @@ products.get("/:brandId", async (c) => {
 
   const brandProducts = await prisma.product.findMany({
     where: { brandId: brand.id },
-    include: { images: true },
+    include: { 
+      images: true,
+      posts: { select: { id: true, status: true, imageUrl: true, createdAt: true, scheduledAt: true } }
+    },
     orderBy: { createdAt: "desc" },
   });
 
@@ -47,7 +50,10 @@ products.post("/:brandId", async (c) => {
 
   const product = await prisma.product.create({
     data: { ...parsed.data, brandId: brand.id },
-    include: { images: true },
+    include: { 
+      images: true,
+      posts: { select: { id: true, status: true, imageUrl: true, createdAt: true, scheduledAt: true } }
+    },
   });
 
   return c.json({ data: product }, 201);
@@ -75,7 +81,10 @@ products.patch("/:brandId/:productId", async (c) => {
   const updated = await prisma.product.update({
     where: { id: product.id },
     data: parsed.data,
-    include: { images: true },
+    include: { 
+      images: true,
+      posts: { select: { id: true, status: true, imageUrl: true, createdAt: true, scheduledAt: true } }
+    },
   });
 
   return c.json({ data: updated });

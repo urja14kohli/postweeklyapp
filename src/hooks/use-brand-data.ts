@@ -15,6 +15,7 @@ export interface Product {
   description: string | null;
   brandId: string;
   images: ProductImage[];
+  posts?: Pick<Post, "id" | "status" | "imageUrl" | "createdAt" | "scheduledAt">[];
   createdAt: string;
 }
 

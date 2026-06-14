@@ -289,4 +289,79 @@ brands.post("/:id/parse-posting-schedule", async (c) => {
   }
 });
 
+brands.post("/change-email/send-otp", async (c) => {
+  const user = await getUser(c);
+  if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
+
+  const body = await c.req.json();
+  const newEmail = body.email?.trim()?.toLowerCase();
+  if (!newEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
+    return c.json({ error: { message: "Invalid email address", code: "VALIDATION_ERROR" } }, 400);
+  }
+
+  if (newEmail === user.email) {
+    return c.json({ error: { message: "This is already your current email", code: "SAME_EMAIL" } }, 400);
+  }
+
+  // Check if email is taken by another user
+  const existing = await prisma.user.findUnique({ where: { email: newEmail } });
+  if (existing && existing.id !== user.id) {
+    return c.json({ error: { message: "This email is already in use", code: "EMAIL_TAKEN" } }, 400);
+  }
+
+  // Use better-auth's OTP mechanism to send verification
+  try {
+    const res = await auth.api.sendVerificationOTP({
+      body: { email: newEmail, type: "email-verification" },
+    });
+    return c.json({ data: { sent: true } });
+  } catch (err: any) {
+    console.error("Send email change OTP error:", err);
+    return c.json({ error: { message: err.message || "Failed to send OTP", code: "OTP_FAILED" } }, 500);
+  }
+});
+
+brands.post("/change-email/verify", async (c) => {
+  const user = await getUser(c);
+  if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
+
+  const body = await c.req.json();
+  const { email, otp } = body;
+
+  if (!email || !otp) {
+    return c.json({ error: { message: "Email and OTP are required", code: "BAD_REQUEST" } }, 400);
+  }
+
+  // Check OTP directly from Verification table because better-auth verifyEmailOTP
+  // might automatically sign the user in or do other things if we use auth.api directly.
+  const verification = await prisma.verification.findFirst({
+    where: { identifier: email },
+    orderBy: { createdAt: "desc" },
+  });
+
+  if (!verification || verification.value !== otp) {
+    return c.json({ error: { message: "Invalid verification code", code: "INVALID_OTP" } }, 400);
+  }
+
+  if (new Date(verification.expiresAt) < new Date()) {
+    return c.json({ error: { message: "Verification code expired", code: "EXPIRED_OTP" } }, 400);
+  }
+
+  // Update user's email
+  try {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { email, emailVerified: true },
+    });
+
+    // Delete used OTP
+    await prisma.verification.delete({ where: { id: verification.id } });
+
+    return c.json({ data: { success: true, email } });
+  } catch (err: any) {
+    console.error("Email update error:", err);
+    return c.json({ error: { message: "Failed to update email", code: "UPDATE_FAILED" } }, 500);
+  }
+});
+
 export default brands;

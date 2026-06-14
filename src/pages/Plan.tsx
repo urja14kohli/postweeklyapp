@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Package, Plus, Loader2, ArrowLeft, RotateCcw, ChevronDown, ChevronUp } from "lucide-react";
+import { Package, Plus, Loader2, ArrowLeft, RotateCcw, ChevronDown, Sparkles } from "lucide-react";
 import {
   useActiveBrand,
   useProducts,
@@ -16,10 +16,53 @@ import GenerateProgress from "@/components/plan/GenerateProgress";
 import PlanPostGrid from "@/components/plan/PlanPostGrid";
 import PlanPostDetail from "@/components/plan/PlanPostDetail";
 import PlanQueueSidePanel from "@/components/plan/PlanQueueSidePanel";
-import BatchGateModal, { NextBatchButton } from "@/components/plan/BatchGateModal";
 import { useIgPreviewIdentity } from "@/hooks/useIgPreviewIdentity";
-import { sortPostsBySchedule, getSavedPosts } from "@/utils/schedule";
+import { sortPostsBySchedule } from "@/utils/schedule";
 import { cn } from "@/lib/utils";
+
+// ─── Filter types ──────────────────────────────────────────────────────────
+
+type PostFilter = "all" | "to_review" | "approved" | "queued" | "posted" | "saved";
+type SortOrder = "newest" | "oldest";
+
+interface FilterDef {
+  id: PostFilter;
+  label: string;
+}
+
+const FILTERS: FilterDef[] = [
+  { id: "all", label: "All" },
+  { id: "to_review", label: "Review" },
+  { id: "approved", label: "Approved" },
+  { id: "queued", label: "Scheduled" },
+  { id: "posted", label: "Published" },
+  { id: "saved", label: "Saved" },
+];
+
+function matchesFilter(post: Post, filter: PostFilter): boolean {
+  switch (filter) {
+    case "all":
+      return true;
+    case "to_review":
+      return post.status === "draft" && !post.parkedAt;
+    case "approved":
+      return post.status === "approved";
+    case "queued":
+      return post.status === "scheduled";
+    case "posted":
+      return post.status === "published";
+    case "saved":
+      return post.status === "draft" && !!post.parkedAt;
+    default:
+      return true;
+  }
+}
+
+function countForFilter(posts: Post[], filter: PostFilter): number {
+  return posts.filter((p) => matchesFilter(p, filter)).length;
+}
+
+// ─── Page ──────────────────────────────────────────────────────────────────
 
 export default function PlanPage() {
   const navigate = useNavigate();
@@ -31,7 +74,6 @@ export default function PlanPage() {
     plans,
     isLoading: planLoading,
     hasDraftsOnlyBatch,
-    remainingDrafts,
   } = useActiveBatch(brand?.id);
   const generatePlan = useGeneratePlan(brand?.id);
   const generateNextBatch = useGenerateNextBatch(brand?.id);
@@ -39,9 +81,9 @@ export default function PlanPage() {
   const [showConfig, setShowConfig] = useState(false);
   const [configMode, setConfigMode] = useState<"remake" | "new">("new");
   const [isDeleting, setIsDeleting] = useState(false);
-  const [savedOpen, setSavedOpen] = useState(true);
   const [queuePanelPostId, setQueuePanelPostId] = useState<string | null>(null);
-  const [batchGateOpen, setBatchGateOpen] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<PostFilter | null>(null);
+  const [sortOrder, setSortOrder] = useState<SortOrder>("newest");
 
   const brandInitial = brand?.name.charAt(0).toUpperCase() ?? "";
   const previewProps = {
@@ -50,9 +92,32 @@ export default function PlanPage() {
     ...useIgPreviewIdentity(brand?.id, brand?.name ?? "", brandInitial),
   };
 
-  const sortedPosts = activePlan ? sortPostsBySchedule(activePlan.posts) : [];
-  const savedPosts = getSavedPosts(sortedPosts);
-  const batchPosts = sortedPosts.filter((p) => !p.parkedAt);
+  // Collect ALL posts from ALL plans
+  const allPosts = useMemo(() => {
+    const posts = plans.flatMap((p) => p.posts);
+    return sortPostsBySchedule(posts);
+  }, [plans]);
+
+  // Counts
+  const counts = useMemo(() => {
+    const result: Record<PostFilter, number> = {
+      all: 0, to_review: 0, approved: 0, queued: 0, posted: 0, saved: 0,
+    };
+    for (const f of FILTERS) {
+      result[f.id] = countForFilter(allPosts, f.id);
+    }
+    return result;
+  }, [allPosts]);
+
+  // Default: "to_review" if drafts exist, else "all"
+  const resolvedFilter = activeFilter ?? (counts.to_review > 0 ? "to_review" : "all");
+
+  // Filtered + sorted
+  const filteredPosts = useMemo(() => {
+    const filtered = allPosts.filter((p) => matchesFilter(p, resolvedFilter));
+    if (sortOrder === "newest") return [...filtered].reverse();
+    return filtered;
+  }, [allPosts, resolvedFilter, sortOrder]);
 
   const handleGenerate = (input: GeneratePlanInput) => {
     generatePlan.mutate(input, { onSuccess: () => setShowConfig(false) });
@@ -70,19 +135,15 @@ export default function PlanPage() {
     setShowConfig(true);
   };
 
-  const showNextBatchButton = latestPlan !== null;
+  const showGenerateMore = latestPlan !== null;
 
-  const handleNextBatch = () => {
-    if (remainingDrafts > 0) {
-      setBatchGateOpen(true);
-      return;
-    }
+  const handleGenerateMore = () => {
     generateNextBatch.mutate();
   };
 
   function handleDiscarded(postId: string) {
     if (queuePanelPostId === postId) {
-      const remaining = batchPosts.filter((p) => p.id !== postId);
+      const remaining = filteredPosts.filter((p) => p.id !== postId);
       setQueuePanelPostId(remaining[0]?.id ?? null);
     }
   }
@@ -103,6 +164,8 @@ export default function PlanPage() {
   const hasPlan = !!activePlan;
   const queuePanelPost =
     plans.flatMap((p) => p.posts).find((p) => p.id === queuePanelPostId) ?? null;
+
+  // ─── Empty states ─────────────────────────────────────────────────────
 
   if (!hasProducts) {
     return (
@@ -158,15 +221,11 @@ export default function PlanPage() {
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <BatchGateModal
-        open={batchGateOpen}
-        remainingDrafts={remainingDrafts}
-        onClose={() => setBatchGateOpen(false)}
-      />
+  // ─── Detail / side panel view ─────────────────────────────────────────
 
-      {queuePanelPost ? (
+  if (queuePanelPost) {
+    return (
+      <div className="space-y-6">
         <div className="flex h-[calc(100dvh-9.5rem)] flex-col gap-4 px-10 sm:px-16">
           <div className="flex shrink-0 items-center justify-between gap-4">
             <button
@@ -176,14 +235,8 @@ export default function PlanPage() {
             >
               ← All posts
             </button>
-            {showNextBatchButton && (
-              <NextBatchButton
-                onClick={handleNextBatch}
-                pending={generateNextBatch.isPending}
-              />
-            )}
           </div>
-          {activePlan && batchPosts.length > 0 && (
+          {activePlan && (
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,48fr)_minmax(0,52fr)]">
               <div className="flex h-full min-h-0 min-w-0 flex-col">
                 <PlanPostDetail
@@ -206,128 +259,126 @@ export default function PlanPage() {
             </div>
           )}
         </div>
-      ) : (
-        <div className="mx-auto w-full max-w-6xl">
-          <header className="px-2 pb-6 pt-1">
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-[120px]" />
-              <div className="flex-1 text-center">
-                <h1 className="text-[26px] font-semibold tracking-tight text-foreground sm:text-[30px]">
-                  We&apos;ve got your posts ready
-                </h1>
-                <p className="mx-auto mt-2 max-w-md text-[14px] leading-relaxed text-muted-foreground">
-                  Curated for {brand.name}
-                </p>
-              </div>
-              <div className="flex min-w-[120px] justify-end pt-1">
-                {showNextBatchButton && (
-                  <NextBatchButton
-                    onClick={handleNextBatch}
-                    pending={generateNextBatch.isPending}
-                  />
-                )}
-              </div>
-            </div>
+      </div>
+    );
+  }
+
+  // ─── Main grid view ───────────────────────────────────────────────────
+
+  return (
+    <div className="mx-auto w-full max-w-6xl space-y-0 px-2">
+      {/* ── Header: compact, workspace feel ─────────────────────────── */}
+      <header className="pb-6 pt-1">
+        <div className="flex items-end justify-between gap-6">
+          <div className="min-w-0">
+            <h1 className="text-[22px] font-semibold tracking-tight text-foreground">
+              Your content
+            </h1>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">
+              Review, edit, and schedule your next posts.
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             {hasDraftsOnlyBatch && (
-              <div className="mt-4 flex justify-center">
+              <button
+                onClick={handleRemakeWeek}
+                disabled={isDeleting}
+                className="flex items-center gap-1.5 rounded-full border border-border/60 px-3.5 py-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground disabled:opacity-40"
+              >
+                {isDeleting ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-3 w-3" />
+                )}
+                Regenerate
+              </button>
+            )}
+            {showGenerateMore && (
+              <button
+                type="button"
+                onClick={handleGenerateMore}
+                disabled={generateNextBatch.isPending}
+                className="flex items-center gap-1.5 rounded-full bg-foreground px-4 py-2 text-[12px] font-semibold text-background shadow-sm transition-all hover:bg-foreground/90 disabled:opacity-40"
+              >
+                {generateNextBatch.isPending ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3 w-3" />
+                )}
+                Create more posts
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* ── Controls row: filters left, sort right ──────────────────── */}
+      {allPosts.length > 0 && (
+        <div className="flex items-center justify-between gap-4 border-b border-border/40 pb-4">
+          {/* Filters */}
+          <nav className="flex items-center gap-0.5">
+            {FILTERS.map((f) => {
+              const count = counts[f.id];
+              const isActive = resolvedFilter === f.id;
+              if (count === 0 && f.id !== "all") return null;
+              return (
                 <button
-                  onClick={handleRemakeWeek}
-                  disabled={isDeleting}
-                  className="flex items-center gap-1.5 rounded-full border border-border/80 px-4 py-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground disabled:opacity-40"
-                >
-                  {isDeleting ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <RotateCcw className="h-3 w-3" />
+                  key={f.id}
+                  onClick={() => setActiveFilter(f.id)}
+                  className={cn(
+                    "relative rounded-lg px-3 py-1.5 text-[13px] font-medium transition-all",
+                    isActive
+                      ? "text-foreground"
+                      : "text-muted-foreground/70 hover:text-foreground"
                   )}
-                  Regenerate batch
+                >
+                  {f.label}
+                  {isActive && (
+                    <span className="absolute inset-x-1 -bottom-[17px] h-[2px] rounded-full bg-foreground" />
+                  )}
                 </button>
-              </div>
-            )}
-          </header>
+              );
+            })}
+          </nav>
 
-          {activePlan && batchPosts.length > 0 && (
-            <PlanPostGrid
-              posts={batchPosts}
-              preview={previewProps}
-              onApproved={handleApproved}
-              onOpenSchedule={handleOpenSchedule}
-              onDiscarded={handleDiscarded}
-            />
-          )}
+          {/* Sort */}
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setSortOrder(sortOrder === "newest" ? "oldest" : "newest")}
+              className="flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {sortOrder === "newest" ? "Latest first" : "Oldest first"}
+              <ChevronDown className={cn("h-3 w-3 transition-transform", sortOrder === "oldest" && "rotate-180")} />
+            </button>
+          </div>
         </div>
       )}
 
-      {activePlan && batchPosts.length === 0 && savedPosts.length === 0 && !queuePanelPost && (
-        <div className="py-12 text-center">
-          <p className="text-[13px] text-muted-foreground">
-            {remainingDrafts === 0 && showNextBatchButton
-              ? "No posts left in this batch."
-              : "All posts reviewed — check Schedule for your queue"}
-          </p>
-          {showNextBatchButton && (
-            <div className="mt-4">
-              <NextBatchButton
-                onClick={handleNextBatch}
-                pending={generateNextBatch.isPending}
-                className="mx-auto"
-              />
-            </div>
-          )}
-        </div>
-      )}
-
-      {savedPosts.length > 0 && (
-        <div className={cn("rounded-2xl border border-border/60 bg-card", !queuePanelPost && "mx-auto max-w-6xl")}>
-          <button
-            onClick={() => setSavedOpen(!savedOpen)}
-            className="flex w-full items-center justify-between px-4 py-3 text-left"
-          >
-            <div>
-              <p className="text-[13px] font-semibold">Saved for later</p>
-              <p className="text-[11px] text-muted-foreground">
-                {savedPosts.length} post{savedPosts.length !== 1 ? "s" : ""} parked from schedule
-              </p>
-            </div>
-            {savedOpen ? (
-              <ChevronUp className="h-4 w-4 text-muted-foreground" />
-            ) : (
-              <ChevronDown className="h-4 w-4 text-muted-foreground" />
-            )}
-          </button>
-
-          {savedOpen && (
-            <div className="border-t border-border/40 p-4">
-              <div className="flex flex-wrap gap-2">
-                {savedPosts.map((post) => (
-                  <button
-                    key={post.id}
-                    onClick={() => setQueuePanelPostId(post.id)}
-                    className={cn(
-                      "h-14 w-14 overflow-hidden rounded-xl border transition-all",
-                      queuePanelPostId === post.id
-                        ? "border-foreground ring-2 ring-foreground/20"
-                        : "border-border/60 hover:border-border"
-                    )}
-                  >
-                    {post.imageUrl ? (
-                      <img
-                        src={`${post.imageUrl}?v=${post.updatedAt}`}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center bg-secondary text-[9px] text-muted-foreground">
-                        —
-                      </div>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      {/* ── Grid ────────────────────────────────────────────────────── */}
+      <div className="pt-6">
+        {filteredPosts.length > 0 ? (
+          <PlanPostGrid
+            posts={filteredPosts}
+            preview={previewProps}
+            onApproved={handleApproved}
+            onOpenSchedule={handleOpenSchedule}
+            onDiscarded={handleDiscarded}
+            hideStatusPills={resolvedFilter !== "all"}
+          />
+        ) : allPosts.length > 0 ? (
+          <div className="py-20 text-center">
+            <p className="text-[14px] text-muted-foreground">
+              Nothing here yet
+            </p>
+          </div>
+        ) : (
+          <div className="py-20 text-center">
+            <p className="text-[13px] text-muted-foreground">
+              No posts yet — create your first batch above
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

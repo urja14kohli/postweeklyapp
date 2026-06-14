@@ -77,3 +77,31 @@ export async function signOut() {
     credentials: "include",
   });
 }
+
+export async function sendEmailChangeOtp(newEmail: string) {
+  const res = await fetch(`${BASE}/api/brands/change-email/send-otp`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: newEmail }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json?.error?.message || "Failed to send verification code");
+  }
+  return json.data;
+}
+
+export async function verifyEmailChange(newEmail: string, otp: string) {
+  const res = await fetch(`${BASE}/api/brands/change-email/verify`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: newEmail, otp }),
+  });
+  const json = await res.json();
+  if (!res.ok) {
+    throw new Error(json?.error?.message || "Verification failed");
+  }
+  return json.data;
+}

@@ -41,7 +41,10 @@ app.get("/robots.txt", (c) =>
   )
 );
 
-app.on(["POST", "GET"], "/api/auth/**", (c) => auth.handler(c.req.raw));
+app.on(["POST", "GET"], "/api/auth/*", (c) => {
+  console.log("Auth request:", c.req.raw.method, c.req.raw.url);
+  return auth.handler(c.req.raw);
+});
 
 app.route("/api/brands", brands);
 app.route("/api/products", products);
@@ -51,7 +54,7 @@ app.route("/api/posts", posts);
 app.route("/api/ai", ai);
 app.route("/api/instagram", instagram);
 
-app.get("/api/health", (c) => c.json({ data: { status: "ok" } }));
+app.get("/api/health", (c) => c.json({ data: { status: "ok", url: c.req.raw.url, method: c.req.raw.method } }));
 
 const useHttp = env.USE_HTTP === "true";
 

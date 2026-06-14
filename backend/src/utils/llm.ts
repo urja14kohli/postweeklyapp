@@ -1,4 +1,4 @@
-import { azureChat, azureChatWithSystem, isAzureOpenAIAvailable } from "./azure-openai.js";
+import { azureChat, isAzureOpenAIAvailable } from "./azure-openai.js";
 import { grokChat, isGrokAvailable } from "./grok.js";
 
 export type ChatMessage = {

@@ -1,9 +1,6 @@
-import { useState } from "react";
-import { Loader2, Check, X } from "lucide-react";
+import { Loader2, Check, X, ExternalLink, MoreHorizontal } from "lucide-react";
 import type { Post } from "@/hooks/use-brand-data";
 import { useUpdatePost, useDeletePost } from "@/hooks/use-brand-data";
-import { useShortestColumnMasonry } from "@/hooks/useShortestColumnMasonry";
-import PostPreview from "./PostPreview";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -20,65 +17,30 @@ interface PlanPostGridProps {
   onApproved: (post: Post) => void;
   onOpenSchedule: (post: Post) => void;
   onDiscarded?: (postId: string) => void;
+  hideStatusPills?: boolean;
 }
 
-type PostBadge = "Draft" | "Approved" | "Queued" | "Posted";
+// ─── Status ────────────────────────────────────────────────────────────────
 
-function getPostBadge(post: Post): PostBadge {
-  if (post.status === "published") return "Posted";
-  if (post.status === "scheduled") return "Queued";
-  if (post.status === "approved") return "Approved";
-  return "Draft";
+type StatusKey = "review" | "approved" | "queued" | "posted" | "saved";
+
+function getStatus(post: Post): StatusKey {
+  if (post.status === "published") return "posted";
+  if (post.status === "scheduled") return "queued";
+  if (post.status === "approved") return "approved";
+  if (post.parkedAt) return "saved";
+  return "review";
 }
 
-const BADGE_STYLES: Record<PostBadge, string> = {
-  Draft: "bg-foreground/85 text-background",
-  Approved: "bg-primary/90 text-primary-foreground",
-  Queued: "bg-[#4F46E5]/90 text-white",
-  Posted: "bg-muted-foreground/75 text-white",
+const STATUS_CONFIG: Record<StatusKey, { label: string; dot: string; pill: string; text: string }> = {
+  review:   { label: "Review",    dot: "bg-amber-500", pill: "bg-amber-500/10", text: "text-amber-700 dark:text-amber-500" },
+  approved: { label: "Approved",  dot: "bg-emerald-500", pill: "bg-emerald-500/10", text: "text-emerald-700 dark:text-emerald-500" },
+  queued:   { label: "Scheduled", dot: "bg-blue-500", pill: "bg-blue-500/10", text: "text-blue-700 dark:text-blue-500" },
+  posted:   { label: "Posted",    dot: "bg-emerald-500", pill: "bg-emerald-500/10", text: "text-emerald-700 dark:text-emerald-500" },
+  saved:    { label: "Saved",     dot: "bg-muted-foreground/50", pill: "bg-secondary", text: "text-muted-foreground" },
 };
 
-function canReview(post: Post): boolean {
-  return post.status === "draft" && !post.parkedAt;
-}
-
-function canOpenSchedule(post: Post): boolean {
-  return post.status === "approved" || post.status === "scheduled";
-}
-
-function HoverIconButton({
-  label,
-  onClick,
-  disabled,
-  variant,
-  children,
-}: {
-  label: string;
-  onClick: (e: React.MouseEvent) => void;
-  disabled?: boolean;
-  variant: "approve" | "delete";
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      className={cn(
-        "group/btn relative flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition-all disabled:opacity-40",
-        variant === "approve"
-          ? "border-white/50 bg-white/95 text-emerald-600 shadow-md hover:scale-105 hover:bg-white"
-          : "border-white/40 bg-black/40 text-white hover:bg-black/55"
-      )}
-    >
-      {children}
-      <span className="pointer-events-none absolute -bottom-8 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-background opacity-0 shadow-sm transition-opacity group-hover/btn:opacity-100">
-        {label}
-      </span>
-    </button>
-  );
-}
+// ─── Card ──────────────────────────────────────────────────────────────────
 
 interface PlanPostCardProps {
   post: Post;
@@ -87,7 +49,7 @@ interface PlanPostCardProps {
   onApproved: (post: Post) => void;
   onOpenSchedule: (post: Post) => void;
   onDiscarded?: (postId: string) => void;
-  onImageLoad?: () => void;
+  hideStatusPills?: boolean;
 }
 
 function PlanPostCard({
@@ -97,15 +59,17 @@ function PlanPostCard({
   onApproved,
   onOpenSchedule,
   onDiscarded,
-  onImageLoad,
+  hideStatusPills,
 }: PlanPostCardProps) {
   const updatePost = useUpdatePost();
   const deletePost = useDeletePost();
-  const badge = getPostBadge(post);
-  const isDraft = canReview(post);
-  const isSchedulable = canOpenSchedule(post);
-  const isPosted = post.status === "published";
+  const status = getStatus(post);
+  const config = STATUS_CONFIG[status];
+  const isDraft = status === "review";
+  const isPosted = status === "posted";
   const isPending = updatePost.isPending || deletePost.isPending;
+
+  const displayName = preview.igUsername || preview.brandName;
 
   function handleDiscard(e: React.MouseEvent) {
     e.stopPropagation();
@@ -131,78 +95,159 @@ function PlanPostCard({
   }
 
   function handleCardClick() {
-    if (isSchedulable) onOpenSchedule(post);
+    if (isPosted && post.instagramPermalink) {
+      window.open(post.instagramPermalink, "_blank", "noopener");
+      return;
+    }
+    if (!isPosted) onOpenSchedule(post);
   }
+
+  // Caption — truncate to ~100 chars for the card
+  const captionPreview =
+    post.caption.length > 120 ? post.caption.slice(0, 120).trim() + "…" : post.caption;
 
   return (
     <article
       onClick={handleCardClick}
       className={cn(
-        "group relative",
-        "animate-in fade-in slide-in-from-bottom-3 fill-mode-both duration-500",
-        isSchedulable && !isPosted && "cursor-pointer",
-        isPosted && "opacity-55"
+        "group relative cursor-pointer",
+        "animate-in fade-in slide-in-from-bottom-2 fill-mode-both duration-500"
       )}
-      style={{ animationDelay: `${index * 80}ms` }}
+      style={{ animationDelay: `${index * 60}ms` }}
     >
       <div
         className={cn(
-          "relative overflow-hidden rounded-2xl transition-all duration-300",
-          isDraft && "ring-1 ring-primary/15",
-          !isPosted && "group-hover:shadow-[0_12px_40px_rgba(0,0,0,0.08)] group-hover:-translate-y-0.5"
+          "overflow-hidden rounded-2xl border border-border/50 bg-card transition-all duration-300",
+          "hover:shadow-[0_8px_30px_rgba(0,0,0,0.06)] hover:-translate-y-0.5",
+          "hover:border-border/80"
         )}
       >
-        <PostPreview
-          post={post}
-          brandName={preview.brandName}
-          brandInitial={preview.brandInitial}
-          profilePictureUrl={preview.profilePictureUrl}
-          igUsername={preview.igUsername}
-          className="border-border/40 shadow-none"
-          onImageLoad={onImageLoad}
-        />
-
-        <span
-          className={cn(
-            "absolute left-3 top-3 z-10 rounded-full px-2.5 py-0.5 text-[10px] font-semibold tracking-wide backdrop-blur-md",
-            BADGE_STYLES[badge]
-          )}
-        >
-          {badge}
-        </span>
-
-        {isDraft && (
-          <div className="absolute right-3 top-3 z-30 flex items-center gap-1.5">
-            <HoverIconButton
-              label="Delete"
-              variant="delete"
-              onClick={handleDiscard}
-              disabled={isPending}
-            >
-              {deletePost.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <X className="h-4 w-4" strokeWidth={2.5} />
-              )}
-            </HoverIconButton>
-            <HoverIconButton
-              label="Approve"
-              variant="approve"
-              onClick={handleApprove}
-              disabled={isPending}
-            >
-              {updatePost.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Check className="h-4 w-4" strokeWidth={2.5} />
-              )}
-            </HoverIconButton>
+        {/* ── Card header ──────────────────────────────────────────── */}
+        <div className="flex items-center justify-between px-3.5 py-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            {/* Brand */}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="h-5 w-5 shrink-0 overflow-hidden rounded-full">
+                {preview.profilePictureUrl ? (
+                  <img
+                    src={preview.profilePictureUrl}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-secondary text-[8px] font-bold text-muted-foreground">
+                    {preview.brandInitial}
+                  </div>
+                )}
+              </div>
+              <span className="truncate text-[11px] font-semibold text-foreground/80">
+                {displayName}
+              </span>
+            </div>
           </div>
-        )}
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* Status pill (only shown when not hidden) */}
+            {!hideStatusPills && (
+              <div className={cn("flex items-center gap-1.5 rounded-full px-2.5 py-0.5", config.pill)}>
+                <span className={cn("text-[10px] font-bold tracking-wide", config.text)}>
+                  {config.label}
+                </span>
+              </div>
+            )}
+            {!isPosted && (
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); onOpenSchedule(post); }}
+                className="flex h-6 w-6 items-center justify-center rounded-full text-muted-foreground/40 transition-colors hover:bg-secondary hover:text-foreground"
+                aria-label="More"
+              >
+                <MoreHorizontal className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* ── Image ────────────────────────────────────────────────── */}
+        <div className="relative aspect-square overflow-hidden bg-secondary">
+          {post.imageUrl ? (
+            <img
+              src={`${post.imageUrl}${post.imageUrl.includes("?") ? "&" : "?"}v=${post.updatedAt}`}
+              alt=""
+              className={cn(
+                "h-full w-full object-cover transition-all duration-500",
+                isPosted && "saturate-[0.85]",
+                "group-hover:scale-[1.02]"
+              )}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-[13px] text-muted-foreground/40">
+              No image
+            </div>
+          )}
+
+          {/* ── Hover actions for drafts ───────────────────────────── */}
+          {isDraft && (
+            <div className="pointer-events-none absolute inset-0 flex items-end justify-center gap-2 bg-gradient-to-t from-black/50 to-transparent pb-4 opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100">
+              <button
+                type="button"
+                onClick={handleDiscard}
+                disabled={isPending}
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-black/40 text-white backdrop-blur-md transition-all hover:scale-105 hover:bg-black/60 disabled:opacity-40"
+                aria-label="Delete"
+              >
+                {deletePost.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <X className="h-4 w-4" strokeWidth={2} />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleApprove}
+                disabled={isPending}
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/40 bg-white/95 text-emerald-600 shadow-lg backdrop-blur-md transition-all hover:scale-105 disabled:opacity-40"
+                aria-label="Approve"
+              >
+                {updatePost.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Check className="h-4 w-4" strokeWidth={2.5} />
+                )}
+              </button>
+            </div>
+          )}
+
+          {/* ── Hover overlay for posted ───────────────────────────── */}
+          {isPosted && post.instagramPermalink && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/0 transition-all duration-300 group-hover:pointer-events-auto group-hover:bg-black/30">
+              <a
+                href={post.instagramPermalink}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] px-4 py-2 text-[11px] font-semibold text-white opacity-0 shadow-xl transition-all duration-200 hover:scale-105 group-hover:opacity-100"
+              >
+                <ExternalLink className="h-3 w-3" />
+                View on Instagram
+              </a>
+            </div>
+          )}
+        </div>
+
+        {/* ── Caption preview ──────────────────────────────────────── */}
+        <div className="px-3.5 pb-3.5 pt-3">
+          <p className="text-[12px] leading-[1.55] text-foreground/80">
+            {captionPreview}
+          </p>
+        </div>
       </div>
     </article>
   );
 }
+
+// ─── Grid ──────────────────────────────────────────────────────────────────
 
 export default function PlanPostGrid({
   posts,
@@ -210,51 +255,24 @@ export default function PlanPostGrid({
   onApproved,
   onOpenSchedule,
   onDiscarded,
+  hideStatusPills,
 }: PlanPostGridProps) {
-  const { containerRef, columns, columnCount, setMeasureRef, relayout } = useShortestColumnMasonry(posts);
-
   if (posts.length === 0) return null;
 
   return (
-    <div ref={containerRef} className="relative w-full overflow-hidden">
-      <div
-        className="pointer-events-none absolute left-0 top-0 -z-10 h-0 overflow-hidden opacity-0"
-        aria-hidden
-        style={{ width: `calc((100% - ${(columnCount - 1) * 24}px) / ${columnCount})` }}
-      >
-        {posts.map((post) => (
-          <div key={`measure-${post.id}`} ref={setMeasureRef(post.id)} className="mb-6">
-            <PostPreview
-              post={post}
-              brandName={preview.brandName}
-              brandInitial={preview.brandInitial}
-              profilePictureUrl={preview.profilePictureUrl}
-              igUsername={preview.igUsername}
-              className="border-border/40 shadow-none"
-              onImageLoad={relayout}
-            />
-          </div>
-        ))}
-      </div>
-
-      <div className="flex items-start gap-6">
-        {columns.map((col, colIndex) => (
-          <div key={colIndex} className="flex min-w-0 flex-1 flex-col gap-6">
-            {col.map((post, rowIndex) => (
-              <PlanPostCard
-                key={post.id}
-                post={post}
-                index={colIndex * 3 + rowIndex}
-                preview={preview}
-                onApproved={onApproved}
-                onOpenSchedule={onOpenSchedule}
-                onDiscarded={onDiscarded}
-                onImageLoad={relayout}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
+    <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-3">
+      {posts.map((post, index) => (
+        <PlanPostCard
+          key={post.id}
+          post={post}
+          index={index}
+          preview={preview}
+          onApproved={onApproved}
+          onOpenSchedule={onOpenSchedule}
+          onDiscarded={onDiscarded}
+          hideStatusPills={hideStatusPills}
+        />
+      ))}
     </div>
   );
 }
