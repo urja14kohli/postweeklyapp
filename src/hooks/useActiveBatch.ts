@@ -54,14 +54,21 @@ export function useActiveBatch(brandId: string | undefined) {
     return idx >= 0 && idx < sortedPlans.length - 1 ? sortedPlans[idx + 1] : null;
   }, [activePlan, sortedPlans]);
 
-  const activeProgress = activePlan ? getPlanProgressSummary(activePlan) : null;
-  const isActiveComplete =
-    activeProgress !== null &&
-    activeProgress.totalSlots > 0 &&
-    activeProgress.filledSlots === activeProgress.totalSlots;
+  const remainingDrafts = useMemo(
+    () =>
+      sortedPlans.reduce(
+        (n, plan) =>
+          n + plan.posts.filter((p) => p.status === "draft" && !p.parkedAt).length,
+        0
+      ),
+    [sortedPlans]
+  );
 
   const canMakeMorePosts =
-    isActiveComplete && activePlan !== null && latestPlan !== null && activePlan.id === latestPlan.id;
+    activePlan !== null &&
+    latestPlan !== null &&
+    activePlan.id === latestPlan.id &&
+    remainingDrafts === 0;
 
   const hasDraftsOnlyBatch =
     activePlan !== null &&
@@ -72,7 +79,7 @@ export function useActiveBatch(brandId: string | undefined) {
     activePlan,
     latestPlan,
     nextPlan,
-    isActiveComplete,
+    remainingDrafts,
     canMakeMorePosts,
     hasDraftsOnlyBatch,
     isLoading,

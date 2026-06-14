@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import type { Plan, Post } from "@/hooks/use-brand-data";
 import { toast } from "sonner";
 
 interface SocialStatus {
@@ -78,11 +79,31 @@ export function usePublishPost() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (postId: string) =>
-      api.post<{ igMediaId: string }>(`/api/instagram/publish/${postId}`),
-    onSuccess: () => {
+      api.post<{ igMediaId: string; instagramPermalink: string | null }>(
+        `/api/instagram/publish/${postId}`
+      ),
+    onSuccess: (data, postId) => {
+      const patchPost = (post: Post): Post =>
+        post.id === postId
+          ? {
+              ...post,
+              status: "published",
+              instagramPermalink: data.instagramPermalink,
+              publishedAt: new Date().toISOString(),
+            }
+          : post;
+
+      qc.setQueriesData<Plan[]>({ queryKey: ["plans"] }, (old) =>
+        old?.map((plan) => ({
+          ...plan,
+          posts: plan.posts.map(patchPost),
+        }))
+      );
       qc.invalidateQueries({ queryKey: ["plan"] });
       qc.invalidateQueries({ queryKey: ["plans"] });
-      toast.success("Posted to Instagram");
+      toast.success(
+        data.instagramPermalink ? "Posted — tap View on Instagram" : "Posted to Instagram"
+      );
     },
     onError: (e: Error) => toast.error(e.message || "Failed to post"),
   });

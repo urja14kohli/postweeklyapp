@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Package, Plus, Loader2, ArrowLeft, RotateCcw, CalendarPlus, ChevronDown, ChevronUp } from "lucide-react";
+import { Package, Plus, Loader2, ArrowLeft, RotateCcw, ChevronDown, ChevronUp } from "lucide-react";
 import {
   useActiveBrand,
   useProducts,
@@ -14,12 +14,11 @@ import { useActiveBatch } from "@/hooks/useActiveBatch";
 import PlanConfig from "@/components/plan/PlanConfig";
 import GenerateProgress from "@/components/plan/GenerateProgress";
 import PlanPostGrid from "@/components/plan/PlanPostGrid";
-import PostPreview from "@/components/plan/PostPreview";
+import PlanPostDetail from "@/components/plan/PlanPostDetail";
 import PlanQueueSidePanel from "@/components/plan/PlanQueueSidePanel";
+import BatchGateModal, { NextBatchButton } from "@/components/plan/BatchGateModal";
 import { useIgPreviewIdentity } from "@/hooks/useIgPreviewIdentity";
 import { sortPostsBySchedule, getSavedPosts } from "@/utils/schedule";
-import { getPlanProgressSummary } from "@/utils/plan-progress";
-import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 export default function PlanPage() {
@@ -31,9 +30,8 @@ export default function PlanPage() {
     latestPlan,
     plans,
     isLoading: planLoading,
-    canMakeMorePosts,
-    isActiveComplete,
     hasDraftsOnlyBatch,
+    remainingDrafts,
   } = useActiveBatch(brand?.id);
   const generatePlan = useGeneratePlan(brand?.id);
   const generateNextBatch = useGenerateNextBatch(brand?.id);
@@ -43,6 +41,7 @@ export default function PlanPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [savedOpen, setSavedOpen] = useState(true);
   const [queuePanelPostId, setQueuePanelPostId] = useState<string | null>(null);
+  const [batchGateOpen, setBatchGateOpen] = useState(false);
 
   const brandInitial = brand?.name.charAt(0).toUpperCase() ?? "";
   const previewProps = {
@@ -71,28 +70,28 @@ export default function PlanPage() {
     setShowConfig(true);
   };
 
-  const progress = activePlan ? getPlanProgressSummary(activePlan) : null;
-
-  const showNextBatchButton =
-    activePlan !== null && latestPlan !== null && activePlan.id === latestPlan.id;
+  const showNextBatchButton = latestPlan !== null;
 
   const handleNextBatch = () => {
-    if (!progress || !isActiveComplete) {
-      if (progress) {
-        toast.message(
-          `Queue all ${progress.filledSlots}/${progress.totalSlots} posts first`
-        );
-      }
+    if (remainingDrafts > 0) {
+      setBatchGateOpen(true);
       return;
     }
     generateNextBatch.mutate();
   };
 
+  function handleDiscarded(postId: string) {
+    if (queuePanelPostId === postId) {
+      const remaining = batchPosts.filter((p) => p.id !== postId);
+      setQueuePanelPostId(remaining[0]?.id ?? null);
+    }
+  }
+
   function handleApproved(post: Post) {
     setQueuePanelPostId(post.id);
   }
 
-  function handleOpenQueue(post: Post) {
+  function handleOpenSchedule(post: Post) {
     setQueuePanelPostId(post.id);
   }
 
@@ -161,6 +160,12 @@ export default function PlanPage() {
 
   return (
     <div className="space-y-6">
+      <BatchGateModal
+        open={batchGateOpen}
+        remainingDrafts={remainingDrafts}
+        onClose={() => setBatchGateOpen(false)}
+      />
+
       {queuePanelPost ? (
         <div className="flex h-[calc(100dvh-9.5rem)] flex-col gap-4 px-10 sm:px-16">
           <div className="flex shrink-0 items-center justify-between gap-4">
@@ -171,11 +176,25 @@ export default function PlanPage() {
             >
               ← All posts
             </button>
+            {showNextBatchButton && (
+              <NextBatchButton
+                onClick={handleNextBatch}
+                pending={generateNextBatch.isPending}
+              />
+            )}
           </div>
           {activePlan && batchPosts.length > 0 && (
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,48fr)_minmax(0,52fr)]">
               <div className="flex h-full min-h-0 min-w-0 flex-col">
-                <PostPreview post={queuePanelPost} {...previewProps} compact className="h-full min-h-0" />
+                <PlanPostDetail
+                  post={queuePanelPost}
+                  brandName={previewProps.brandName}
+                  brandInitial={previewProps.brandInitial}
+                  profilePictureUrl={previewProps.profilePictureUrl}
+                  igUsername={previewProps.igUsername}
+                  className="h-full min-h-0"
+                  onDiscarded={() => handleDiscarded(queuePanelPost.id)}
+                />
               </div>
               <PlanQueueSidePanel
                 plans={plans}
@@ -189,48 +208,40 @@ export default function PlanPage() {
         </div>
       ) : (
         <div className="mx-auto w-full max-w-6xl">
-          <header className="px-2 pb-6 pt-1 text-center">
-            <h1 className="text-[26px] font-semibold tracking-tight text-foreground sm:text-[30px]">
-              We&apos;ve got your posts ready
-            </h1>
-            <p className="mx-auto mt-2 max-w-md text-[14px] leading-relaxed text-muted-foreground">
-              Generated for {brand.name}
-            </p>
-            {(hasDraftsOnlyBatch || showNextBatchButton) && (
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-                {hasDraftsOnlyBatch && (
-                  <button
-                    onClick={handleRemakeWeek}
-                    disabled={isDeleting}
-                    className="flex items-center gap-1.5 rounded-full border border-border/80 px-4 py-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground disabled:opacity-40"
-                  >
-                    {isDeleting ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <RotateCcw className="h-3 w-3" />
-                    )}
-                    Regenerate batch
-                  </button>
-                )}
+          <header className="px-2 pb-6 pt-1">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-[120px]" />
+              <div className="flex-1 text-center">
+                <h1 className="text-[26px] font-semibold tracking-tight text-foreground sm:text-[30px]">
+                  We&apos;ve got your posts ready
+                </h1>
+                <p className="mx-auto mt-2 max-w-md text-[14px] leading-relaxed text-muted-foreground">
+                  Curated for {brand.name}
+                </p>
+              </div>
+              <div className="flex min-w-[120px] justify-end pt-1">
                 {showNextBatchButton && (
-                  <button
+                  <NextBatchButton
                     onClick={handleNextBatch}
-                    disabled={generateNextBatch.isPending && canMakeMorePosts}
-                    className={cn(
-                      "flex items-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-medium transition-all",
-                      canMakeMorePosts
-                        ? "bg-foreground text-background hover:bg-foreground/90 disabled:opacity-40"
-                        : "border border-border/60 text-muted-foreground opacity-40"
-                    )}
-                  >
-                    {generateNextBatch.isPending && canMakeMorePosts ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <CalendarPlus className="h-3 w-3" />
-                    )}
-                    Next batch
-                  </button>
+                    pending={generateNextBatch.isPending}
+                  />
                 )}
+              </div>
+            </div>
+            {hasDraftsOnlyBatch && (
+              <div className="mt-4 flex justify-center">
+                <button
+                  onClick={handleRemakeWeek}
+                  disabled={isDeleting}
+                  className="flex items-center gap-1.5 rounded-full border border-border/80 px-4 py-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 hover:text-foreground disabled:opacity-40"
+                >
+                  {isDeleting ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <RotateCcw className="h-3 w-3" />
+                  )}
+                  Regenerate batch
+                </button>
               </div>
             )}
           </header>
@@ -240,16 +251,30 @@ export default function PlanPage() {
               posts={batchPosts}
               preview={previewProps}
               onApproved={handleApproved}
-              onOpenQueue={handleOpenQueue}
+              onOpenSchedule={handleOpenSchedule}
+              onDiscarded={handleDiscarded}
             />
           )}
         </div>
       )}
 
-      {activePlan && batchPosts.length === 0 && savedPosts.length === 0 && (
-        <p className="py-12 text-center text-[13px] text-muted-foreground">
-          All posts reviewed — check Schedule for your queue
-        </p>
+      {activePlan && batchPosts.length === 0 && savedPosts.length === 0 && !queuePanelPost && (
+        <div className="py-12 text-center">
+          <p className="text-[13px] text-muted-foreground">
+            {remainingDrafts === 0 && showNextBatchButton
+              ? "No posts left in this batch."
+              : "All posts reviewed — check Schedule for your queue"}
+          </p>
+          {showNextBatchButton && (
+            <div className="mt-4">
+              <NextBatchButton
+                onClick={handleNextBatch}
+                pending={generateNextBatch.isPending}
+                className="mx-auto"
+              />
+            </div>
+          )}
+        </div>
       )}
 
       {savedPosts.length > 0 && (

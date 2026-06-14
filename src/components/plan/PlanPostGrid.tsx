@@ -1,9 +1,9 @@
-import { Loader2, Sparkles, CalendarCheck } from "lucide-react";
+import { useState } from "react";
+import { Loader2, Check, X } from "lucide-react";
 import type { Post } from "@/hooks/use-brand-data";
-import { useUpdatePost } from "@/hooks/use-brand-data";
+import { useUpdatePost, useDeletePost } from "@/hooks/use-brand-data";
 import { useShortestColumnMasonry } from "@/hooks/useShortestColumnMasonry";
 import PostPreview from "./PostPreview";
-import RegeneratePopover from "./RegeneratePopover";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -18,7 +18,8 @@ interface PlanPostGridProps {
   posts: Post[];
   preview: PreviewIdentity;
   onApproved: (post: Post) => void;
-  onOpenQueue: (post: Post) => void;
+  onOpenSchedule: (post: Post) => void;
+  onDiscarded?: (postId: string) => void;
 }
 
 type PostBadge = "Draft" | "Approved" | "Queued" | "Posted";
@@ -37,12 +38,46 @@ const BADGE_STYLES: Record<PostBadge, string> = {
   Posted: "bg-muted-foreground/75 text-white",
 };
 
-function canApprove(post: Post): boolean {
+function canReview(post: Post): boolean {
   return post.status === "draft" && !post.parkedAt;
 }
 
-function canSchedule(post: Post): boolean {
+function canOpenSchedule(post: Post): boolean {
   return post.status === "approved" || post.status === "scheduled";
+}
+
+function HoverIconButton({
+  label,
+  onClick,
+  disabled,
+  variant,
+  children,
+}: {
+  label: string;
+  onClick: (e: React.MouseEvent) => void;
+  disabled?: boolean;
+  variant: "approve" | "delete";
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className={cn(
+        "group/btn relative flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition-all disabled:opacity-40",
+        variant === "approve"
+          ? "border-white/50 bg-white/95 text-emerald-600 shadow-md hover:scale-105 hover:bg-white"
+          : "border-white/40 bg-black/40 text-white hover:bg-black/55"
+      )}
+    >
+      {children}
+      <span className="pointer-events-none absolute -bottom-8 left-1/2 z-50 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[10px] font-medium text-background opacity-0 shadow-sm transition-opacity group-hover/btn:opacity-100">
+        {label}
+      </span>
+    </button>
+  );
 }
 
 interface PlanPostCardProps {
@@ -50,7 +85,8 @@ interface PlanPostCardProps {
   index: number;
   preview: PreviewIdentity;
   onApproved: (post: Post) => void;
-  onOpenQueue: (post: Post) => void;
+  onOpenSchedule: (post: Post) => void;
+  onDiscarded?: (postId: string) => void;
   onImageLoad?: () => void;
 }
 
@@ -59,15 +95,27 @@ function PlanPostCard({
   index,
   preview,
   onApproved,
-  onOpenQueue,
+  onOpenSchedule,
+  onDiscarded,
   onImageLoad,
 }: PlanPostCardProps) {
   const updatePost = useUpdatePost();
+  const deletePost = useDeletePost();
   const badge = getPostBadge(post);
-  const isDraft = canApprove(post);
-  const isSchedulable = canSchedule(post);
+  const isDraft = canReview(post);
+  const isSchedulable = canOpenSchedule(post);
   const isPosted = post.status === "published";
-  const isPending = updatePost.isPending;
+  const isPending = updatePost.isPending || deletePost.isPending;
+
+  function handleDiscard(e: React.MouseEvent) {
+    e.stopPropagation();
+    deletePost.mutate(post.id, {
+      onSuccess: () => {
+        toast.success("Post discarded");
+        onDiscarded?.(post.id);
+      },
+    });
+  }
 
   function handleApprove(e: React.MouseEvent) {
     e.stopPropagation();
@@ -82,13 +130,8 @@ function PlanPostCard({
     );
   }
 
-  function handleSchedule(e: React.MouseEvent) {
-    e.stopPropagation();
-    onOpenQueue(post);
-  }
-
   function handleCardClick() {
-    if (isSchedulable) onOpenQueue(post);
+    if (isSchedulable) onOpenSchedule(post);
   }
 
   return (
@@ -128,56 +171,32 @@ function PlanPostCard({
           {badge}
         </span>
 
-        {!isPosted && (
-          <div
-            className={cn(
-              "pointer-events-none absolute inset-0 z-20 rounded-2xl bg-gradient-to-t from-black/55 via-black/10 to-transparent",
-              "opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-            )}
-          />
-        )}
-
         {isDraft && (
-          <div className="absolute bottom-3 right-3 z-30 flex items-center gap-2 opacity-0 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0 translate-y-1">
-            <div onClick={(e) => e.stopPropagation()} className="pointer-events-auto">
-              <RegeneratePopover postId={post.id} compact menuPlacement="above" />
-            </div>
-            <button
-              type="button"
+          <div className="absolute right-3 top-3 z-30 flex items-center gap-1.5">
+            <HoverIconButton
+              label="Delete"
+              variant="delete"
+              onClick={handleDiscard}
+              disabled={isPending}
+            >
+              {deletePost.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <X className="h-4 w-4" strokeWidth={2.5} />
+              )}
+            </HoverIconButton>
+            <HoverIconButton
+              label="Approve"
+              variant="approve"
               onClick={handleApprove}
               disabled={isPending}
-              className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-[12px] font-semibold text-primary-foreground shadow-[0_4px_24px_hsl(14_90%_58%/0.5)] transition-all hover:scale-[1.03] hover:brightness-105 disabled:opacity-50"
             >
-              {isPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              {updatePost.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <>
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Approve
-                </>
+                <Check className="h-4 w-4" strokeWidth={2.5} />
               )}
-            </button>
-          </div>
-        )}
-
-        {post.status === "approved" && (
-          <div className="absolute bottom-3 right-3 z-30 opacity-0 transition-all duration-300 group-hover:opacity-100 group-hover:translate-y-0 translate-y-1">
-            <button
-              type="button"
-              onClick={handleSchedule}
-              className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-[12px] font-semibold text-primary-foreground shadow-[0_4px_24px_hsl(14_90%_58%/0.5)] transition-all hover:scale-[1.03] hover:brightness-105"
-            >
-              <CalendarCheck className="h-3.5 w-3.5" />
-              Schedule
-            </button>
-          </div>
-        )}
-
-        {post.status === "scheduled" && (
-          <div className="absolute bottom-3 right-3 z-30 opacity-0 transition-all duration-300 group-hover:opacity-100">
-            <span className="rounded-full bg-white/95 px-3.5 py-1.5 text-[11px] font-semibold text-foreground shadow-md">
-              View queue
-            </span>
+            </HoverIconButton>
           </div>
         )}
       </div>
@@ -185,14 +204,19 @@ function PlanPostCard({
   );
 }
 
-export default function PlanPostGrid({ posts, preview, onApproved, onOpenQueue }: PlanPostGridProps) {
+export default function PlanPostGrid({
+  posts,
+  preview,
+  onApproved,
+  onOpenSchedule,
+  onDiscarded,
+}: PlanPostGridProps) {
   const { containerRef, columns, columnCount, setMeasureRef, relayout } = useShortestColumnMasonry(posts);
 
   if (posts.length === 0) return null;
 
   return (
     <div ref={containerRef} className="relative w-full overflow-hidden">
-      {/* Hidden measure row — clipped so stacked previews don't extend page scroll */}
       <div
         className="pointer-events-none absolute left-0 top-0 -z-10 h-0 overflow-hidden opacity-0"
         aria-hidden
@@ -223,7 +247,8 @@ export default function PlanPostGrid({ posts, preview, onApproved, onOpenQueue }
                 index={colIndex * 3 + rowIndex}
                 preview={preview}
                 onApproved={onApproved}
-                onOpenQueue={onOpenQueue}
+                onOpenSchedule={onOpenSchedule}
+                onDiscarded={onDiscarded}
                 onImageLoad={relayout}
               />
             ))}

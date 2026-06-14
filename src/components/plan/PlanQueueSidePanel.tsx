@@ -1,6 +1,6 @@
 import { useMemo, useRef, useEffect, useState, useCallback, type CSSProperties } from "react";
 import { parseISO, isSameDay } from "date-fns";
-import { X, Loader2, Upload } from "lucide-react";
+import { X, Loader2, Upload, CheckCircle2 } from "lucide-react";
 import type { Brand, Plan, Post } from "@/hooks/use-brand-data";
 import { useUpdatePost } from "@/hooks/use-brand-data";
 import { usePublishPost, useSocialStatus } from "@/hooks/useInstagramConnection";
@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import EditQueueChat, { EditQueueIconButton } from "./EditQueueChat";
+import InstagramPostedBanner from "./InstagramPostedBanner";
 
 interface PlanQueueSidePanelProps {
   plans: Plan[];
@@ -122,6 +123,8 @@ export default function PlanQueueSidePanel({
     (focusPost.status === "approved" || focusPost.status === "scheduled") &&
     (focusPost.status === "approved" || assignmentChanged);
 
+  const isPublished = focusPost.status === "published";
+
   useEffect(() => {
     const el = selectedRef.current;
     if (!el) return;
@@ -193,31 +196,41 @@ export default function PlanQueueSidePanel({
         <div className="flex items-center justify-between gap-2">
           <p className="shrink-0 text-[12px] font-semibold tracking-tight text-foreground">Queue</p>
           <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
-            <button
-              onClick={handleAddToQueue}
-              disabled={!canAddToQueue || updatePost.isPending}
-              className="shrink-0 rounded-lg bg-foreground px-3 py-1.5 text-[10px] font-semibold text-background transition-opacity hover:opacity-90 disabled:opacity-40"
-            >
-              {updatePost.isPending ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                "Add to queue"
-              )}
-            </button>
-            <button
-              onClick={handlePostNow}
-              disabled={publishPost.isPending || !focusPost.imageUrl}
-              className="flex shrink-0 items-center gap-1 rounded-lg border border-border/60 px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 disabled:opacity-40"
-            >
-              {publishPost.isPending ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              ) : (
-                <>
-                  <Upload className="h-3 w-3" />
-                  Post now
-                </>
-              )}
-            </button>
+            {!isPublished && (
+              <>
+                <button
+                  onClick={handleAddToQueue}
+                  disabled={!canAddToQueue || updatePost.isPending}
+                  className="shrink-0 rounded-lg bg-foreground px-3 py-1.5 text-[10px] font-semibold text-background transition-opacity hover:opacity-90 disabled:opacity-40"
+                >
+                  {updatePost.isPending ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    "Add to queue"
+                  )}
+                </button>
+                <button
+                  onClick={handlePostNow}
+                  disabled={publishPost.isPending || !focusPost.imageUrl}
+                  className="flex shrink-0 items-center gap-1 rounded-lg border border-border/60 px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 disabled:opacity-40"
+                >
+                  {publishPost.isPending ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <>
+                      <Upload className="h-3 w-3" />
+                      Post now
+                    </>
+                  )}
+                </button>
+              </>
+            )}
+            {isPublished && (
+              <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+                <CheckCircle2 className="h-3 w-3" />
+                Posted
+              </span>
+            )}
             <EditQueueIconButton open={editOpen} onToggle={() => setEditOpen(!editOpen)} />
             <button
               onClick={onClose}
@@ -283,6 +296,9 @@ export default function PlanQueueSidePanel({
                             <span className="min-w-0 flex-1 truncate text-[11px] font-normal">
                               {post.caption}
                             </span>
+                            {post.status === "published" && (
+                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                            )}
                           </span>
                         ) : (
                           timeLabel
@@ -298,10 +314,14 @@ export default function PlanQueueSidePanel({
       </div>
 
       <div className="shrink-0 border-t border-border/40 bg-background px-4 py-3">
-        <p className="text-[11px] leading-snug text-muted-foreground">
-          Schedule at{" "}
-          <span className="font-medium text-foreground">{footerCopy}</span>
-        </p>
+        {isPublished ? (
+          <InstagramPostedBanner post={focusPost} compact />
+        ) : (
+          <p className="text-[11px] leading-snug text-muted-foreground">
+            Schedule at{" "}
+            <span className="font-medium text-foreground">{footerCopy}</span>
+          </p>
+        )}
       </div>
     </aside>
   );

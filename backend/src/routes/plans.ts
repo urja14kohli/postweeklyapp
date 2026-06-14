@@ -69,21 +69,8 @@ const DEFAULT_BRAND_TIMES: BrandPostingTimes = {
   postingEveningMinute: DEFAULT_TIMES.evening.minute,
 };
 
-function isPlanBatchComplete(plan: PlanWithPosts, brandTimes = DEFAULT_BRAND_TIMES): boolean {
-  const slots = buildSchedule(
-    plan.startDate,
-    plan.frequency as Frequency,
-    plan.weeks,
-    brandTimes
-  );
-  return slots.every((slot) => {
-    const post = plan.posts.find(
-      (p) =>
-        isSameCalendarDay(new Date(p.scheduledAt), slot.date) &&
-        p.timeSlot === slot.timeSlot
-    );
-    return post && (post.status === "scheduled" || post.status === "published");
-  });
+function hasUnreviewedDrafts(plan: PlanWithPosts): boolean {
+  return plan.posts.some((p) => p.status === "draft");
 }
 
 const planInclude = {
@@ -593,19 +580,13 @@ plans.post("/:brandId/generate-next-batch", async (c) => {
     return c.json({ error: { message: "No plans yet", code: "NO_PLANS" } }, 400);
   }
 
-  const brandTimes: BrandPostingTimes = {
-    postingMorningHour: brand.postingMorningHour,
-    postingMorningMinute: brand.postingMorningMinute,
-    postingEveningHour: brand.postingEveningHour,
-    postingEveningMinute: brand.postingEveningMinute,
-  };
-  const incomplete = allPlans.find((p) => !isPlanBatchComplete(p, brandTimes));
-  if (incomplete) {
+  const withDrafts = allPlans.find((p) => hasUnreviewedDrafts(p));
+  if (withDrafts) {
     return c.json(
       {
         error: {
-          message: "Finish queuing all posts in your current batch first",
-          code: "BATCH_INCOMPLETE",
+          message: "Review or discard remaining drafts before starting the next batch",
+          code: "DRAFTS_REMAINING",
         },
       },
       400

@@ -266,4 +266,33 @@ Write only the caption.`;
   }
 });
 
+posts.delete("/:postId", async (c) => {
+  const user = await getUser(c);
+  if (!user) return c.json({ error: { message: "Unauthorized", code: "UNAUTHORIZED" } }, 401);
+
+  const post = await prisma.post.findFirst({
+    where: {
+      id: c.req.param("postId"),
+      plan: { brand: { userId: user.id } },
+    },
+  });
+  if (!post) return c.json({ error: { message: "Post not found", code: "NOT_FOUND" } }, 404);
+
+  if (post.status === "scheduled" || post.status === "published") {
+    return c.json(
+      {
+        error: {
+          message: "Remove from queue before discarding",
+          code: "POST_IN_USE",
+        },
+      },
+      400
+    );
+  }
+
+  await prisma.post.delete({ where: { id: post.id } });
+
+  return c.json({ data: { success: true } });
+});
+
 export default posts;

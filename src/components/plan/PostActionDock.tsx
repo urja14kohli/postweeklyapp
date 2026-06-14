@@ -12,6 +12,7 @@ import { useUpdatePost, useRegeneratePost, useActiveBrand } from "@/hooks/use-br
 import { usePublishPost, useSocialStatus } from "@/hooks/useInstagramConnection";
 import { formatScheduledForCopy, type BrandPostingTimes } from "@/utils/schedule";
 import { REGENERATE_LABELS, REGENERATE_MODES } from "./regenerate-labels";
+import InstagramPostedBanner from "./InstagramPostedBanner";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -173,7 +174,11 @@ export default function PostActionDock({
   }
 
   if (published) {
-    return null;
+    return (
+      <div className={cn("flex flex-col gap-2", className)}>
+        <InstagramPostedBanner post={post} compact />
+      </div>
+    );
   }
 
   if (scheduled && post.status === "scheduled") {

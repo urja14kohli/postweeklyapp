@@ -325,6 +325,18 @@ export function useDeletePlan(brandId: string | undefined) {
   });
 }
 
+export function useDeletePost() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (postId: string) => api.delete(`/api/posts/${postId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["plan"] });
+      qc.invalidateQueries({ queryKey: ["plans"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
 // ─── Post hooks ─────────────────────────────────────────────────────────────
 
 export function useUpdatePost() {
