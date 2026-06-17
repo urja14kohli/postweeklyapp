@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import EditQueueChat, { EditQueueIconButton } from "./EditQueueChat";
 import InstagramPostedBanner from "./InstagramPostedBanner";
+import PublishProgressTicker from "./PublishProgressTicker";
 
 interface PlanQueueSidePanelProps {
   plans: Plan[];
@@ -209,20 +210,18 @@ export default function PlanQueueSidePanel({
                     "Add to queue"
                   )}
                 </button>
-                <button
-                  onClick={handlePostNow}
-                  disabled={publishPost.isPending || !focusPost.imageUrl}
-                  className="flex shrink-0 items-center gap-1 rounded-lg border border-border/60 px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 disabled:opacity-40"
-                >
-                  {publishPost.isPending ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <>
-                      <Upload className="h-3 w-3" />
-                      Post now
-                    </>
-                  )}
-                </button>
+                {publishPost.isPending ? (
+                  <PublishProgressTicker isPublishing variant="inline" />
+                ) : (
+                  <button
+                    onClick={handlePostNow}
+                    disabled={!focusPost.imageUrl}
+                    className="flex shrink-0 items-center gap-1 rounded-lg border border-border/60 px-2.5 py-1.5 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 disabled:opacity-40"
+                  >
+                    <Upload className="h-3 w-3" />
+                    Post now
+                  </button>
+                )}
               </>
             )}
             {isPublished && (

@@ -13,6 +13,7 @@ import { usePublishPost, useSocialStatus } from "@/hooks/useInstagramConnection"
 import { formatScheduledForCopy, type BrandPostingTimes } from "@/utils/schedule";
 import { REGENERATE_LABELS, REGENERATE_MODES } from "./regenerate-labels";
 import InstagramPostedBanner from "./InstagramPostedBanner";
+import PublishProgressTicker from "./PublishProgressTicker";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -191,17 +192,17 @@ export default function PostActionDock({
           Scheduled for posting on {slotCopy}
         </p>
         <div className="flex flex-col gap-2">
-          <button
-            onClick={handlePostNow}
-            disabled={publishPost.isPending || !post.imageUrl}
-            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 py-2 text-[11px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
-          >
-            {publishPost.isPending ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <><Upload className="h-3 w-3" /> Post now</>
-            )}
-          </button>
+          {publishPost.isPending ? (
+            <PublishProgressTicker isPublishing variant="block" />
+          ) : (
+            <button
+              onClick={handlePostNow}
+              disabled={!post.imageUrl}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 py-2 text-[11px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+            >
+              <Upload className="h-3 w-3" /> Post now
+            </button>
+          )}
           <div className="flex gap-2">
             <button
               onClick={handleMoveToDrafts}
@@ -248,17 +249,17 @@ export default function PostActionDock({
           >
             Add to queue
           </button>
-          <button
-            onClick={handlePostNow}
-            disabled={publishPost.isPending || !post.imageUrl}
-            className="flex items-center gap-1 rounded-full border border-border/60 px-3.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 disabled:opacity-40"
-          >
-            {publishPost.isPending ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <><Upload className="h-3 w-3" /> Post now</>
-            )}
-          </button>
+          {publishPost.isPending ? (
+            <PublishProgressTicker isPublishing variant="inline" />
+          ) : (
+            <button
+              onClick={handlePostNow}
+              disabled={!post.imageUrl}
+              className="flex items-center gap-1 rounded-full border border-border/60 px-3.5 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-secondary/50 disabled:opacity-40"
+            >
+              <Upload className="h-3 w-3" /> Post now
+            </button>
+          )}
         </div>
       </div>
     );
