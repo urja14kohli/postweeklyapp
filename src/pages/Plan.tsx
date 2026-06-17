@@ -333,7 +333,7 @@ export default function PlanPage() {
                       : "text-muted-foreground/70 hover:text-foreground"
                   )}
                 >
-                  {f.label} {count > 0 && <span className="ml-1 opacity-70">({count})</span>}
+                  {f.label} {isActive && count > 0 && <span className="ml-1 opacity-70">({count})</span>}
                   {isActive && (
                     <span className="absolute inset-x-1 -bottom-[17px] h-[2px] rounded-full bg-foreground" />
                   )}

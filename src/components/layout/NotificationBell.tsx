@@ -26,8 +26,8 @@ export default function NotificationBell() {
       >
         <Bell className="h-4 w-4" />
         {unreadCount > 0 && (
-          <span className="absolute right-1.5 top-1.5 flex h-2 w-2 rounded-full bg-red-500">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
+          <span className="absolute right-1.5 top-1.5 flex h-2 w-2 rounded-full bg-primary">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary/80 opacity-75" />
           </span>
         )}
       </button>
@@ -77,7 +77,7 @@ export default function NotificationBell() {
                     </p>
                   </div>
                   {!notif.read && (
-                    <span className="absolute right-3 top-4 h-2 w-2 rounded-full bg-red-500" />
+                    <span className="absolute right-3 top-4 h-2 w-2 rounded-full bg-primary" />
                   )}
                 </div>
               ))
