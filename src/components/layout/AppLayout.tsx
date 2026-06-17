@@ -144,7 +144,7 @@ export default function AppLayout() {
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 pl-14">
+      <main className="flex-1 min-w-0 pl-14">
         {/* Top bar with back button */}
         {showBackButton && (
           <div className="sticky top-0 z-20 border-b border-border/40 bg-background/95 backdrop-blur-sm px-5 py-3">
