@@ -22,13 +22,12 @@ interface PlanPostGridProps {
 
 // ─── Status ────────────────────────────────────────────────────────────────
 
-type StatusKey = "review" | "approved" | "queued" | "posted" | "saved";
+type StatusKey = "review" | "approved" | "queued" | "posted";
 
 function getStatus(post: Post): StatusKey {
   if (post.status === "published") return "posted";
   if (post.status === "scheduled") return "queued";
   if (post.status === "approved") return "approved";
-  if (post.parkedAt) return "saved";
   return "review";
 }
 
@@ -37,7 +36,6 @@ const STATUS_CONFIG: Record<StatusKey, { label: string; dot: string; pill: strin
   approved: { label: "Approved",  dot: "bg-emerald-500", pill: "bg-emerald-500/10", text: "text-emerald-700 dark:text-emerald-500" },
   queued:   { label: "Scheduled", dot: "bg-blue-500", pill: "bg-blue-500/10", text: "text-blue-700 dark:text-blue-500" },
   posted:   { label: "Posted",    dot: "bg-emerald-500", pill: "bg-emerald-500/10", text: "text-emerald-700 dark:text-emerald-500" },
-  saved:    { label: "Saved",     dot: "bg-muted-foreground/50", pill: "bg-secondary", text: "text-muted-foreground" },
 };
 
 // ─── Card ──────────────────────────────────────────────────────────────────

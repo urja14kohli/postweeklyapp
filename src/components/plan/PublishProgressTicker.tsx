@@ -3,7 +3,7 @@ import { Loader2, ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
-  { label: "Uploading image…", duration: 8 },
+  { label: "Posting…", duration: 8 },
   { label: "Processing…", duration: 12 },
   { label: "Going live…", duration: 5 },
 ];

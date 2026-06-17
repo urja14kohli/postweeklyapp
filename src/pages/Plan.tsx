@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 // ─── Filter types ──────────────────────────────────────────────────────────
 
-type PostFilter = "all" | "to_review" | "approved" | "queued" | "posted" | "saved";
+type PostFilter = "all" | "to_review" | "approved" | "queued" | "posted";
 type SortOrder = "newest" | "oldest";
 
 interface FilterDef {
@@ -36,7 +36,6 @@ const FILTERS: FilterDef[] = [
   { id: "approved", label: "Approved" },
   { id: "queued", label: "Scheduled" },
   { id: "posted", label: "Published" },
-  { id: "saved", label: "Saved" },
 ];
 
 function matchesFilter(post: Post, filter: PostFilter): boolean {
@@ -44,15 +43,13 @@ function matchesFilter(post: Post, filter: PostFilter): boolean {
     case "all":
       return true;
     case "to_review":
-      return post.status === "draft" && !post.parkedAt;
+      return post.status === "draft";
     case "approved":
       return post.status === "approved";
     case "queued":
       return post.status === "scheduled";
     case "posted":
       return post.status === "published";
-    case "saved":
-      return post.status === "draft" && !!post.parkedAt;
     default:
       return true;
   }
@@ -101,7 +98,7 @@ export default function PlanPage() {
   // Counts
   const counts = useMemo(() => {
     const result: Record<PostFilter, number> = {
-      all: 0, to_review: 0, approved: 0, queued: 0, posted: 0, saved: 0,
+      all: 0, to_review: 0, approved: 0, queued: 0, posted: 0,
     };
     for (const f of FILTERS) {
       result[f.id] = countForFilter(allPosts, f.id);
@@ -138,6 +135,10 @@ export default function PlanPage() {
   const showGenerateMore = latestPlan !== null;
 
   const handleGenerateMore = () => {
+    if (counts.to_review > 0) {
+      toast.error(`Clear the review first. There are ${counts.to_review} posts to be reviewed.`);
+      return;
+    }
     generateNextBatch.mutate();
   };
 
@@ -332,7 +333,7 @@ export default function PlanPage() {
                       : "text-muted-foreground/70 hover:text-foreground"
                   )}
                 >
-                  {f.label}
+                  {f.label} {count > 0 && <span className="ml-1 opacity-70">({count})</span>}
                   {isActive && (
                     <span className="absolute inset-x-1 -bottom-[17px] h-[2px] rounded-full bg-foreground" />
                   )}
