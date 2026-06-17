@@ -367,6 +367,7 @@ HARD RULES:
 - ${avoidList}
 - ${keywordHint}
 - No filler openers like "Introducing" or "Imagine a world where"
+- All hashtags must be entirely lowercase (e.g. #fragranceset not #FragranceSet)
 
 Write only the caption. Nothing else.`;
 }

@@ -21,7 +21,7 @@ ai.post("/caption", async (c) => {
     const prompt = `Write an engaging Instagram caption for "${productName}" (${productDescription || ""}).
 Category: ${category || "product"}
 Tone: ${tone || "professional"}
-Under 200 words, include 3-5 hashtags. No markdown.`;
+Under 200 words, include 3-5 hashtags in all lowercase (e.g. #fragranceset not #FragranceSet). No markdown.`;
 
     const caption = sanitizeCaption(await generateText([{ role: "user", content: prompt }]));
     return c.json({ data: { caption } });

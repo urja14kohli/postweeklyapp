@@ -184,6 +184,7 @@ RULES:
 - ${avoidList}
 - Write in ${brand.languageStyle || "English"}, natural for ${brand.brandLocation || "the brand's region"}
 - Write a completely different angle from the original
+- All hashtags must be entirely lowercase (e.g. #fragranceset not #FragranceSet)
 ${instructions ? `\nUSER INSTRUCTIONS (follow carefully):\n${instructions}` : ""}
 
 Write only the caption.`;
