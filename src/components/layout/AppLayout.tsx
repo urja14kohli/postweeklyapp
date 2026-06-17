@@ -6,6 +6,7 @@ import { useSocialStatus } from "@/hooks/useInstagramConnection";
 import { signOut, useAuthState } from "@/lib/auth-client";
 import { useEffect, useState, useRef } from "react";
 import BrandOnboarding from "@/components/brand/BrandOnboarding";
+import NotificationBell from "./NotificationBell";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -145,9 +146,9 @@ export default function AppLayout() {
 
       {/* Main content */}
       <main className="flex-1 min-w-0 pl-14">
-        {/* Top bar with back button */}
-        {showBackButton && (
-          <div className="sticky top-0 z-20 border-b border-border/40 bg-background/95 backdrop-blur-sm px-5 py-3">
+        {/* Top bar with back button & notifications */}
+        <div className="sticky top-0 z-20 flex items-center justify-between border-b border-border/40 bg-background/95 px-5 py-3 backdrop-blur-sm">
+          {showBackButton ? (
             <button
               onClick={() => navigate(-1)}
               className="flex items-center gap-1 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
@@ -155,8 +156,11 @@ export default function AppLayout() {
               <ChevronLeft className="h-3.5 w-3.5" />
               Back
             </button>
-          </div>
-        )}
+          ) : (
+            <div /> /* Empty div for flex spacing when no back button */
+          )}
+          <NotificationBell />
+        </div>
         <div className="px-5 py-6">
           <Outlet />
         </div>

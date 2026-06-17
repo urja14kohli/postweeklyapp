@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { Loader2, ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
@@ -14,12 +15,14 @@ interface PublishProgressTickerProps {
   className?: string;
   /** "inline" = single line for tight spaces, "block" = stacked for detail views */
   variant?: "inline" | "block";
+  onRunInBackground?: () => void;
 }
 
 export default function PublishProgressTicker({
   isPublishing,
   className,
   variant = "inline",
+  onRunInBackground,
 }: PublishProgressTickerProps) {
   const [elapsed, setElapsed] = useState(0);
   const startRef = useRef<number | null>(null);
@@ -62,18 +65,13 @@ export default function PublishProgressTicker({
   const remaining = Math.max(0, TOTAL_ESTIMATED - elapsed);
   const progress = Math.min(elapsed / TOTAL_ESTIMATED, 0.95);
 
-  // If it's taking longer than estimated, just pulse on the last step
   const label = elapsed >= TOTAL_ESTIMATED ? "Almost there…" : currentStep.label;
   const timeText = remaining > 0 ? `~${remaining}s` : "any moment";
 
   if (variant === "inline") {
     return (
       <div className={cn("flex items-center gap-2", className)}>
-        {/* Animated dot */}
-        <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-purple-400 opacity-75" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-purple-500" />
-        </span>
+        <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
         <span className="text-[11px] font-medium text-foreground/80">{label}</span>
         <span className="text-[10px] tabular-nums text-muted-foreground">{timeText}</span>
       </div>
@@ -82,52 +80,61 @@ export default function PublishProgressTicker({
 
   // block variant — has a progress bar
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className={cn("space-y-3", className)}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-purple-400 opacity-75" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-purple-500" />
-          </span>
-          <span className="text-[12px] font-medium text-foreground/90">{label}</span>
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+          <span className="text-[12px] font-semibold text-foreground">{label}</span>
         </div>
-        <span className="text-[10px] tabular-nums text-muted-foreground">{timeText}</span>
+        <span className="text-[11px] font-medium tabular-nums text-muted-foreground">{timeText}</span>
       </div>
 
       {/* Progress track */}
-      <div className="h-[3px] w-full overflow-hidden rounded-full bg-secondary/60">
+      <div className="h-[3px] w-full overflow-hidden rounded-full bg-secondary">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-purple-500 to-pink-500 transition-[width] duration-1000 ease-out"
+          className="h-full rounded-full bg-foreground transition-[width] duration-1000 ease-out"
           style={{ width: `${progress * 100}%` }}
         />
       </div>
 
-      {/* Step indicators */}
-      <div className="flex items-center gap-3">
-        {STEPS.map((step, i) => (
-          <div key={step.label} className="flex items-center gap-1">
-            <span
-              className={cn(
-                "h-1 w-1 rounded-full transition-colors",
-                i < currentStepIndex
-                  ? "bg-emerald-500"
-                  : i === currentStepIndex
-                    ? "bg-purple-500"
-                    : "bg-border"
-              )}
-            />
-            <span
-              className={cn(
-                "text-[9px] transition-colors",
-                i <= currentStepIndex
-                  ? "font-medium text-foreground/70"
-                  : "text-muted-foreground/50"
-              )}
-            >
-              {step.label.replace("…", "")}
-            </span>
-          </div>
-        ))}
+      {/* Action Area */}
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <div className="flex items-center gap-3">
+          {STEPS.map((step, i) => (
+            <div key={step.label} className="flex items-center gap-1">
+              <span
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full transition-colors",
+                  i < currentStepIndex
+                    ? "bg-foreground"
+                    : i === currentStepIndex
+                      ? "bg-muted-foreground"
+                      : "bg-border"
+                )}
+              />
+              <span
+                className={cn(
+                  "text-[10px] transition-colors",
+                  i <= currentStepIndex
+                    ? "font-medium text-foreground/80"
+                    : "text-muted-foreground/50"
+                )}
+              >
+                {step.label.replace("…", "")}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {onRunInBackground && (
+          <button
+            onClick={onRunInBackground}
+            className="group flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            Run in background
+            <ArrowUpRight className="h-3 w-3 opacity-50 transition-opacity group-hover:opacity-100" />
+          </button>
+        )}
       </div>
     </div>
   );

@@ -211,7 +211,7 @@ export default function PlanQueueSidePanel({
                   )}
                 </button>
                 {publishPost.isPending ? (
-                  <PublishProgressTicker isPublishing variant="inline" />
+                  <PublishProgressTicker isPublishing variant="inline" onRunInBackground={onClose} />
                 ) : (
                   <button
                     onClick={handlePostNow}

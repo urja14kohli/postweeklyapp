@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import type { Plan, Post } from "@/hooks/use-brand-data";
 import { toast } from "sonner";
+import { useNotifications } from "@/contexts/NotificationContext";
 
 interface SocialStatus {
   instagram: {
@@ -77,6 +78,8 @@ export function useInstagramInsights(brandId: string | undefined) {
 
 export function usePublishPost() {
   const qc = useQueryClient();
+  const { addNotification } = useNotifications();
+
   return useMutation({
     mutationFn: (postId: string) =>
       api.post<{ igMediaId: string; instagramPermalink: string | null }>(
@@ -104,6 +107,10 @@ export function usePublishPost() {
       toast.success(
         data.instagramPermalink ? "Posted — tap View on Instagram" : "Posted to Instagram"
       );
+      addNotification({
+        title: "Post Published successfully",
+        message: data.instagramPermalink ? "Your post is live on Instagram." : "Your post has been sent to Instagram.",
+      });
     },
     onError: (e: Error) => toast.error(e.message || "Failed to post"),
   });

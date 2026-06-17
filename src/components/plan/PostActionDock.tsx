@@ -193,7 +193,7 @@ export default function PostActionDock({
         </p>
         <div className="flex flex-col gap-2">
           {publishPost.isPending ? (
-            <PublishProgressTicker isPublishing variant="block" />
+            <PublishProgressTicker isPublishing variant="block" onRunInBackground={onSuccess} />
           ) : (
             <button
               onClick={handlePostNow}

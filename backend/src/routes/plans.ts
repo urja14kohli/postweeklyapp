@@ -70,7 +70,7 @@ const DEFAULT_BRAND_TIMES: BrandPostingTimes = {
 };
 
 function hasUnreviewedDrafts(plan: PlanWithPosts): boolean {
-  return plan.posts.some((p) => p.status === "draft");
+  return plan.posts.some((p) => p.status === "draft" && !p.parkedAt);
 }
 
 const planInclude = {
@@ -581,12 +581,15 @@ plans.post("/:brandId/generate-next-batch", async (c) => {
     return c.json({ error: { message: "No plans yet", code: "NO_PLANS" } }, 400);
   }
 
-  const withDrafts = allPlans.find((p) => hasUnreviewedDrafts(p));
-  if (withDrafts) {
+  const draftCount = allPlans.reduce(
+    (n, p) => n + p.posts.filter((post) => post.status === "draft" && !post.parkedAt).length,
+    0
+  );
+  if (draftCount > 0) {
     return c.json(
       {
         error: {
-          message: "Review or discard remaining drafts before starting the next batch",
+          message: `Clear your drafts first — ${draftCount} post${draftCount === 1 ? "" : "s"} still need${draftCount === 1 ? "s" : ""} review`,
           code: "DRAFTS_REMAINING",
         },
       },
