@@ -364,3 +364,43 @@ export function findNextScheduledPost(posts: Post[]): Post | null {
     .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
   return scheduled.find((p) => new Date(p.scheduledAt).getTime() >= now) ?? scheduled[0] ?? null;
 }
+
+const QUEUE_STATUSES = new Set(["approved", "scheduled", "published"]);
+
+function isQueueStatus(status: string): boolean {
+  return QUEUE_STATUSES.has(status);
+}
+
+export function formatPostDownloadFilename(
+  post: Post,
+  brand: Pick<Brand, "postingFrequency"> & Partial<BrandPostingTimes>,
+  plans: Plan[]
+): string {
+  const slots = buildSlotsForHorizon(brand, plans, 120);
+  const grouped = groupSlotsByDay(slots);
+
+  for (const { date, slots: daySlots } of grouped) {
+    const isFocusDay = daySlots.some(
+      (slot) =>
+        slot.post?.id === post.id ||
+        (isSameDay(parseISO(post.scheduledAt), date) && slot.timeSlot === post.timeSlot)
+    );
+    if (!isFocusDay) continue;
+
+    const numberedPosts = daySlots
+      .map((slot) => slot.post)
+      .filter((p): p is Post => {
+        if (!p) return false;
+        if (p.id === post.id) return true;
+        return isQueueStatus(p.status);
+      });
+
+    const index = numberedPosts.findIndex((p) => p.id === post.id);
+    const postNo = index >= 0 ? index + 1 : 1;
+    const dateStr = format(date, "MM-dd");
+    return `post no. ${postNo}_${dateStr}.jpg`;
+  }
+
+  const dateStr = format(parseISO(post.scheduledAt), "MM-dd");
+  return `post no. 1_${dateStr}.jpg`;
+}

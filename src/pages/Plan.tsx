@@ -19,6 +19,7 @@ import PlanQueueSidePanel from "@/components/plan/PlanQueueSidePanel";
 import { useIgPreviewIdentity } from "@/hooks/useIgPreviewIdentity";
 import { sortPostsBySchedule } from "@/utils/schedule";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 // ─── Filter types ──────────────────────────────────────────────────────────
 
@@ -242,6 +243,7 @@ export default function PlanPage() {
               <div className="flex h-full min-h-0 min-w-0 flex-col">
                 <PlanPostDetail
                   post={queuePanelPost}
+                  allPosts={plans.flatMap((p) => p.posts)}
                   brandName={previewProps.brandName}
                   brandInitial={previewProps.brandInitial}
                   profilePictureUrl={previewProps.profilePictureUrl}

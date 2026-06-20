@@ -1,14 +1,17 @@
 import { useState, useEffect, useCallback } from "react";
-import { Heart, MessageCircle, Send, Bookmark, Loader2, Trash2 } from "lucide-react";
-import type { Post } from "@/hooks/use-brand-data";
+import { Heart, MessageCircle, Send, Bookmark, Loader2, Trash2, Download, Copy } from "lucide-react";
+import type { Brand, Plan, Post } from "@/hooks/use-brand-data";
 import { useUpdatePost, useDeletePost } from "@/hooks/use-brand-data";
 import EditPostChat, { EditPostIconButton } from "./EditPostChat";
 import InstagramPostedBanner from "./InstagramPostedBanner";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { formatPostDownloadFilename } from "@/utils/schedule";
 
 interface PlanPostDetailProps {
   post: Post;
+  brand: Pick<Brand, "postingFrequency"> & Partial<Brand>;
+  plans: Plan[];
   brandName: string;
   brandInitial: string;
   profilePictureUrl?: string | null;
@@ -19,6 +22,8 @@ interface PlanPostDetailProps {
 
 export default function PlanPostDetail({
   post,
+  brand,
+  plans,
   brandName,
   brandInitial,
   profilePictureUrl,
@@ -62,6 +67,24 @@ export default function PlanPostDetail({
     });
   }
 
+  async function handleDownloadImage() {
+    if (!post.imageUrl) return;
+    try {
+      const response = await fetch(post.imageUrl);
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = formatPostDownloadFilename(post, brand, plans);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      toast.error("Failed to download image");
+    }
+  }
+
   const approved = post.status === "approved";
   const scheduled = post.status === "scheduled";
   const published = post.status === "published";
@@ -102,6 +125,17 @@ export default function PlanPostDetail({
             <p className="truncate text-[13px] font-semibold leading-tight">{displayHeader}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {post.imageUrl && (
+              <button
+                type="button"
+                onClick={handleDownloadImage}
+                title="Download image"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                aria-label="Download image"
+              >
+                <Download className="h-3.5 w-3.5" />
+              </button>
+            )}
             {canDiscard && (
               <button
                 type="button"
@@ -156,7 +190,7 @@ export default function PlanPostDetail({
             <InstagramPostedBanner post={post} />
           </div>
         )}
-        <div className="relative">
+        <div className="relative group">
           <span className="text-[14px] font-semibold leading-[1.45]">{displayHandle} </span>
           <textarea
             value={caption}
@@ -173,6 +207,16 @@ export default function PlanPostDetail({
           {isSaving && (
             <Loader2 className="absolute bottom-1 right-0 h-3.5 w-3.5 animate-spin text-muted-foreground" />
           )}
+          <button
+            onClick={() => {
+              navigator.clipboard.writeText(caption);
+              toast.success("Caption copied");
+            }}
+            title="Copy caption"
+            className="absolute top-0 right-0 p-1.5 opacity-0 group-hover:opacity-100 transition-opacity bg-background/80 rounded-md hover:bg-muted"
+          >
+            <Copy className="h-4 w-4 text-muted-foreground" />
+          </button>
         </div>
       </div>
     </div>
