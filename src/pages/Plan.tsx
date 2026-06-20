@@ -243,7 +243,8 @@ export default function PlanPage() {
               <div className="flex h-full min-h-0 min-w-0 flex-col">
                 <PlanPostDetail
                   post={queuePanelPost}
-                  allPosts={plans.flatMap((p) => p.posts)}
+                  brand={brand}
+                  plans={plans}
                   brandName={previewProps.brandName}
                   brandInitial={previewProps.brandInitial}
                   profilePictureUrl={previewProps.profilePictureUrl}

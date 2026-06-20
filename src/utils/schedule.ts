@@ -376,7 +376,8 @@ export function formatPostDownloadFilename(
   brand: Pick<Brand, "postingFrequency"> & Partial<BrandPostingTimes>,
   plans: Plan[]
 ): string {
-  const slots = buildSlotsForHorizon(brand, plans, 120);
+  const brandTimes = getBrandPostingTimes(brand);
+  const slots = buildSlotsForPlans(plans, brandTimes);
   const grouped = groupSlotsByDay(slots);
 
   for (const { date, slots: daySlots } of grouped) {
