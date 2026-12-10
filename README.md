@@ -4,12 +4,58 @@
 
 postweekly turns a product brand's catalogue into a ready-to-publish Instagram content calendar. You add your products once. The app learns your brand's voice and writes a full week of posts: on-brand captions, scroll-stopping hooks and AI product photography. It schedules them to your posting rhythm and publishes them straight to Instagram.
 
-![postweekly sign-in](docs/screenshots/01-login.jpg)
+![postweekly: AI-generated week of posts](docs/screenshots/07-weekly-posts.jpg)
 
-<!--
-More screenshots to add (docs/screenshots/):
-  02-dashboard.jpg, 03-plan.jpg, 04-post-detail.jpg, 05-schedule.jpg, 06-products.jpg, 07-profile.jpg
--->
+---
+
+## Walkthrough
+
+### 1. Sign in with a one-time code
+No passwords. Enter your email and postweekly sends you a code.
+
+![Sign in](docs/screenshots/01-login.jpg)
+
+### 2. Set up your brand
+Give it a name, a short description and a tone.
+
+![Brand setup](docs/screenshots/02-brand-setup.jpg)
+
+### 3. Teach it your audience
+A 6-step onboarding covers who you sell to, your market, caption language, CTA style, keywords and your posting rhythm.
+
+![Onboarding: who do you sell to](docs/screenshots/03-onboarding.jpg)
+
+### 4. Add your products
+Upload up to 5 photos per product. Every AI image is built from these real photos.
+
+| Empty library | Adding a product |
+| --- | --- |
+| ![Products](docs/screenshots/04-products-empty.jpg) | ![Add product](docs/screenshots/05-add-product.jpg) |
+
+### 5. Generate the week
+One click. postweekly writes each day's caption and creates each image, with live progress.
+
+![Generating posts](docs/screenshots/06-generating.jpg)
+
+### 6. Review a week of ready posts
+Each day gets a different content angle: Product, Lifestyle, Feature, Social Proof, Brand Story. Rewrite any post or approve it.
+
+![This week's content](docs/screenshots/07-weekly-posts.jpg)
+
+### 7. Open, edit, approve
+Open any post to check the full image and caption, edit it inline, then approve.
+
+![Post review](docs/screenshots/08-post-review.jpg)
+
+### 8. See it on the calendar
+Approved posts drop into their slots. Switch between week and month views.
+
+![Calendar view](docs/screenshots/09-calendar.jpg)
+
+### 9. Track consistency
+The dashboard shows your products, this week's posts, approvals, a posting-activity heatmap with streaks, and your connected Instagram and Facebook accounts.
+
+![Dashboard](docs/screenshots/10-dashboard.jpg)
 
 ---
 
